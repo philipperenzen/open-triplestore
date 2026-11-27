@@ -134,13 +134,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
-- **The resource page of a term of a model is no longer empty.** The model
-  viewer's "Open" link scopes the resource page to the version's base graph.
-  A version stored as several graphs keeps its triples in its sub-graphs, so
-  for such a model `GET /api/browse/resource?graph=<base graph>` answered with
-  no statement, no label and nothing to follow. Asked for the base graph of a
-  version that lists sub-graphs, the endpoint now reads the version's graphs
-  (those the caller may read). Any other graph is read as itself, as before.
+- **A model kept in several graphs is no longer empty when opened from the
+  model viewer.** The viewer's "Open" and "View graph" links scope the
+  resource page and the triple browser to the version's base graph. A version
+  stored as several graphs keeps its triples in its sub-graphs, so for such a
+  model the resource page of a term showed no statement, no label and nothing
+  to follow, and the triple browser, its graph view and its facets showed
+  nothing at all. Asked for the base graph of a version that lists sub-graphs,
+  `GET /api/browse/resource`, `/api/browse/triples` and `/api/browse/facets`
+  now read the version's graphs (those the caller may read); rows carry the
+  sub-graph they come from. Any other graph is read as itself, as before.
+  The triple browser also sends the graph a link opened it on with its facets
+  request: "Terms in scope" used to list the terms of everything the caller
+  can read next to the rows of that one graph.
 - **An OWL model uploaded without a `kind` is registered as a data model.**
   Kind detection weighed a graph's classes against its properties plus its
   SKOS statements, and counted every `skos:` predicate on any subject

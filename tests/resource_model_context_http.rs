@@ -6,6 +6,9 @@
 //!   graph alone it answered with no statement, no label and nothing to
 //!   follow, which is what the model viewer's "Open" link produced for every
 //!   model stored as several graphs;
+//! * `/api/browse/triples` and `/api/browse/facets` do the same, so the model
+//!   viewer's "View graph" link (the triple browser on the version's base
+//!   graph) shows the model instead of nothing;
 //! * `/api/browse/resource/context` says where a resource belongs: the model
 //!   that defines it, the classes it is an instance of with their models, the
 //!   dataset holding it and the model that dataset conforms to, and where a
@@ -55,6 +58,11 @@ fn insert(state: &AppState, graph: &str, triples: &str) {
 
 /// The public model `bridges`, owned by the admin of [`admin_state`].
 fn model(state: &AppState) {
+    model_with_visibility(state, true);
+}
+
+/// The model `bridges`, public or readable by its owner only.
+fn model_with_visibility(state: &AppState, public: bool) {
     dmr::insert_data_model(
         &state.store,
         &state.base_url,
@@ -62,7 +70,7 @@ fn model(state: &AppState) {
         "Bridges",
         EX,
         None,
-        true,
+        public,
         Some("user"),
         Some("adm"),
         None,
@@ -154,6 +162,38 @@ fn resource_uri(iri: &str, graph: Option<&str>) -> String {
     uri
 }
 
+fn triples_uri(graph: &str) -> String {
+    format!("/api/browse/triples?count=true&graph={}", url_encode(graph))
+}
+
+fn facets_uri(graph: &str) -> String {
+    format!("/api/browse/facets?graph={}", url_encode(graph))
+}
+
+/// The graphs the rows of a triples page come from, each once, sorted.
+fn row_graphs(body: &Value) -> Vec<String> {
+    let mut out: Vec<String> = body["triples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["graph"]["value"].as_str().unwrap().to_string())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn facet_iris(body: &Value, facet: &str) -> Vec<String> {
+    let mut out: Vec<String> = body[facet]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["iri"].as_str().unwrap().to_string())
+        .collect();
+    out.sort();
+    out
+}
+
 fn context_uri(iri: &str, graph: Option<&str>) -> String {
     let mut uri = format!("/api/browse/resource/context?iri={}", url_encode(iri));
     if let Some(g) = graph {
@@ -236,6 +276,87 @@ async fn any_other_graph_is_read_as_itself() {
             "{graph}: {body}"
         );
     }
+}
+
+/// The triple browser on the base graph of a layered version (the model
+/// viewer's "View graph" link) lists the version's triples, each row under the
+/// sub-graph it is in, and its facets cover the same graphs.
+#[tokio::test]
+async fn the_triple_browser_reads_a_layered_versions_sub_graphs() {
+    let (state, token) = admin_state();
+    let app = test_app(state.clone());
+    model(&state);
+    let base = publish(&state, "2.0", &["classes", "shapes"]);
+    insert(
+        &state,
+        &format!("{base}/shapes"),
+        &format!("<{EX}BridgeShape> <{RDF_TYPE}> <http://www.w3.org/ns/shacl#NodeShape> ."),
+    );
+
+    let (status, body) = get(&app, &triples_uri(&base), Some(&token)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], json!(4), "{body}");
+    assert_eq!(body["triples"].as_array().unwrap().len(), 4, "{body}");
+    assert_eq!(
+        row_graphs(&body),
+        [format!("{base}/classes"), format!("{base}/shapes")],
+        "{body}"
+    );
+
+    let (status, facets) = get(&app, &facets_uri(&base), Some(&token)).await;
+    assert_eq!(status, StatusCode::OK, "{facets}");
+    assert_eq!(
+        facet_iris(&facets, "classes"),
+        [
+            OWL_CLASS.to_string(),
+            "http://www.w3.org/ns/shacl#NodeShape".to_string()
+        ],
+        "{facets}"
+    );
+    assert_eq!(
+        facet_iris(&facets, "graphs"),
+        [format!("{base}/classes"), format!("{base}/shapes")],
+        "{facets}"
+    );
+
+    // A caller who is not signed in reads a public model the same way.
+    let (status, anonymous) = get(&app, &triples_uri(&base), None).await;
+    assert_eq!(status, StatusCode::OK, "{anonymous}");
+    assert_eq!(anonymous["total"], json!(4), "{anonymous}");
+}
+
+/// In the triple browser too, any other graph is read as itself, and a model
+/// the caller may not read stays closed.
+#[tokio::test]
+async fn the_triple_browser_reads_other_graphs_as_before() {
+    let (state, token) = admin_state();
+    let app = test_app(state.clone());
+    model_with_visibility(&state, false);
+    let layered = publish(&state, "2.0", &["classes", "shapes"]);
+    let single = publish(&state, "1.0", &[]);
+
+    // A sub-graph, and the base graph of a single-graph version: that graph only.
+    for graph in [format!("{layered}/classes"), single] {
+        let (status, body) = get(&app, &triples_uri(&graph), Some(&token)).await;
+        assert_eq!(status, StatusCode::OK, "{graph}: {body}");
+        assert_eq!(body["total"], json!(3), "{graph}: {body}");
+        assert_eq!(row_graphs(&body), [graph.as_str()], "{graph}: {body}");
+    }
+    let (_, empty) = get(
+        &app,
+        &triples_uri(&format!("{layered}/shapes")),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(empty["total"], json!(0), "{empty}");
+
+    // The model is not public: its base graph is not a graph this caller has.
+    let (status, _) = get(&app, &triples_uri(&layered), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, facets) = get(&app, &facets_uri(&layered), None).await;
+    assert_eq!(status, StatusCode::OK, "{facets}");
+    assert_eq!(facets["classes"], json!([]), "{facets}");
+    assert_eq!(facets["graphs"], json!([]), "{facets}");
 }
 
 /// The registry lookup behind it: sub-graphs only for the base graph of a
