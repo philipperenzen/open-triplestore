@@ -447,6 +447,29 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   retention checklist.
 
 ### Security
+- **`curve25519-dalek` and `calamine` updated for two published advisories.**
+  `curve25519-dalek` 5.0.0 to 5.1.0 clears RUSTSEC-2026-0620: in its AVX-512
+  backend, scalar multiplication on a point an attacker chose could return a
+  wrong result. Two copies were in the tree, 5.0.0 under `openidconnect` and
+  4.1.3 under `age` (backup encryption). No 4.x release has the fix, so `age`
+  moves from 0.12 to 0.13, which builds on the 5.x line, and one patched copy
+  is left. The 5.0.0 copy only compiled that backend in when the build asked
+  for it (`-C target-cpu=native` on an AVX-512 machine, or the AVX-512 target
+  features), the 4.1.3 copy only under a nightly compiler. The release image
+  and a plain `cargo build` on stable do neither, and the X25519 key
+  agreement that backups use is not affected in any build. `calamine` 0.38 to
+  0.39 clears RUSTSEC-2026-0628: crafted `.xls`, `.xlsb` and `.ods` files
+  could panic or allocate without bound. Asset metadata extraction opens
+  every spreadsheet that is not CSV or TSV with calamine's XLSX reader, so an
+  upload did not reach those three readers. `pin-project-lite` 0.2.17 was
+  yanked and moves to 0.2.19. Encrypted backups keep their format and their
+  keys: a backup written before this update restores after it, and one
+  written after it restores with the earlier release. `age` 0.13 marks X25519
+  recipients as deprecated in favour of post-quantum ones; the server goes on
+  reading the `age1…` recipient that `OTS_BACKUP_ENCRYPTION_KEY_PATH` points
+  at and does not accept a post-quantum recipient yet. No setting changes.
+  The `deny.toml` exception for `crypto-bigint` 0.5 (RUSTSEC-2026-0387) is
+  gone, because `age` 0.13 no longer pulls that line in.
 - **`lettre` and `url` updated for seven published advisories.** `lettre`
   0.11.23 to 0.11.24 clears RUSTSEC-2026-0560 to 0565: a STARTTLS response
   injection that lets a man in the middle forge SMTP replies, missing
