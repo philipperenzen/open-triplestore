@@ -139,7 +139,7 @@ mod tests {
     async fn enroll_passkey(
         state: &AppState,
         bearer: &str,
-        authenticator: &mut WebauthnAuthenticator<SoftPasskey>,
+        authenticator: &mut SoftPasskey,
         name: &str,
     ) -> (RegisterPublicKeyCredential, String) {
         let (status, body, text) = send(
@@ -183,7 +183,7 @@ mod tests {
     /// what a browser does when its platform store knows the key.
     async fn passkey_login(
         state: &AppState,
-        authenticator: &mut WebauthnAuthenticator<SoftPasskey>,
+        authenticator: &mut SoftPasskey,
         registered: &RegisterPublicKeyCredential,
     ) -> (StatusCode, serde_json::Value, String) {
         let (status, body, text) = send(
@@ -232,7 +232,7 @@ mod tests {
         let state = test_state();
         seed_user(&state, "u1", "alice", "alice@example.org", "longenough123");
         let token = bearer_for("u1", "alice");
-        let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(true));
+        let mut authenticator = SoftPasskey::new(true);
 
         // No passkeys to start with.
         let (status, body, _) = send(
@@ -352,7 +352,7 @@ mod tests {
         seed_user(&state, "u2", "bob", "bob@example.org", "longenough123");
         let alice = bearer_for("u1", "alice");
         let bob = bearer_for("u2", "bob");
-        let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(true));
+        let mut authenticator = SoftPasskey::new(true);
 
         // Bogus challenge id → 400.
         let (status, _, _) = send(
@@ -421,7 +421,7 @@ mod tests {
         let state = test_state();
         seed_user(&state, "u1", "alice", "alice@example.org", "longenough123");
         let token = bearer_for("u1", "alice");
-        let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(true));
+        let mut authenticator = SoftPasskey::new(true);
         let (registered, _) = enroll_passkey(&state, &token, &mut authenticator, "Key").await;
 
         // Start one login, capture the assertion, finish it twice.
@@ -481,7 +481,7 @@ mod tests {
         let state = test_state();
         seed_user(&state, "u1", "alice", "alice@example.org", "longenough123");
         let token = bearer_for("u1", "alice");
-        let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(true));
+        let mut authenticator = SoftPasskey::new(true);
         let (registered, _) = enroll_passkey(&state, &token, &mut authenticator, "Key").await;
 
         state.auth_db.set_user_active("u1", false).unwrap();
@@ -496,7 +496,7 @@ mod tests {
         let state = test_state();
         seed_user(&state, "u1", "alice", "alice@example.org", "longenough123");
         let token = bearer_for("u1", "alice");
-        let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(true));
+        let mut authenticator = SoftPasskey::new(true);
         let (registered, _) = enroll_passkey(&state, &token, &mut authenticator, "Key").await;
 
         // Enable TOTP directly in the DB (the HTTP enrollment is covered by
@@ -537,7 +537,7 @@ mod tests {
         let state = test_state();
         seed_user(&state, "u1", "alice", "alice@example.org", "longenough123");
         let token = bearer_for("u1", "alice");
-        let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(false));
+        let mut authenticator = SoftPasskey::new(false);
 
         let (status, body, _) = send(
             &state,

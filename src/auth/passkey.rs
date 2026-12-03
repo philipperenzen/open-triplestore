@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 use webauthn_rs::prelude::{
-    CreationChallengeResponse, CredentialID, DiscoverableAuthentication, DiscoverableKey, Passkey,
+    CreationChallengeResponse, CredentialID, DiscoverableAuthentication, Passkey,
     PasskeyRegistration, PublicKeyCredential, RegisterPublicKeyCredential,
     RequestChallengeResponse, Webauthn, WebauthnBuilder,
 };
@@ -565,10 +565,10 @@ pub async fn login_finish(
         .map_err(|e| internal(format!("stored passkey is corrupt: {e}")))?;
 
     let webauthn = build_webauthn(&state.base_url)?;
-    let result = match webauthn.finish_discoverable_authentication(
+    let result = match webauthn.finish_discoverable_authentication_v2(
         &req.credential,
         *auth_state,
-        &[DiscoverableKey::from(&passkey)],
+        &passkey,
     ) {
         Ok(r) => r,
         Err(e) => {

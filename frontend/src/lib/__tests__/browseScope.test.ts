@@ -32,6 +32,16 @@ function fakeStorage(fail = false) {
 }
 
 describe('buildScopeParams', () => {
+  it('carries a single-graph drill-down, alone and next to a dataset scope', () => {
+    // A `?graph=` link (the model viewer's "View graph") scopes the rows, the
+    // count and the facets alike; left off the facets, the rail described
+    // everything the caller can read.
+    expect(buildScopeParams({ graph: 'http://ex.org/g' })).toEqual({ graph: 'http://ex.org/g' });
+    expect(buildScopeParams({ scopeItems: [ds('d1')], datasetIds: ['d1'], graph: 'http://ex.org/g' }))
+      .toEqual({ dataset_id: 'd1', graph: 'http://ex.org/g' });
+    expect(buildScopeParams({ scopeItems: [ds('d1')], datasetIds: ['d1'], graph: '' })).toEqual({ dataset_id: 'd1' });
+  });
+
   it('keeps the single-dataset shape the API has always been sent', () => {
     const p = buildScopeParams({ scopeItems: [ds('d1')], datasetIds: ['d1'] });
     expect(p).toEqual({ dataset_id: 'd1' });

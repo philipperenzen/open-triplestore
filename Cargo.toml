@@ -257,11 +257,11 @@ sha1 = "0.11"
 # WebAuthn / FIDO2 passkey login. In-progress challenge state stays in memory
 # (no danger-allow-state-serialisation), only finished credentials are stored.
 # conditional-ui enables the discoverable-credential login flow (no username).
-webauthn-rs = { version = "0.5", features = ["conditional-ui"] }
+webauthn-rs = { version = "0.6", features = ["conditional-ui"] }
 rand = "0.10"
 base64 = "0.23"
 flate2 = "1"
-age = { version = "0.12", optional = true }
+age = { version = "0.13", optional = true }
 lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "tokio1-rustls-tls", "builder"] }
 
 # S3 object storage.
@@ -366,7 +366,7 @@ infer = "0.22"
 lopdf = { version = "0.47", optional = true }
 kamadak-exif = { version = "0.6", optional = true }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
-calamine = { version = "0.38", optional = true }
+calamine = { version = "0.39", optional = true }
 mp4 = { version = "0.14", optional = true }
 symphonia = { version = "0.6", default-features = false, features = ["mp3", "flac", "ogg", "vorbis", "wav", "isomp4"], optional = true }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"], optional = true }
@@ -406,8 +406,8 @@ tokio-test = "0.4"
 http-body-util = "0.1"
 percent-encoding = "2"
 # Software FIDO2 authenticator for passkey integration tests (no hardware).
-webauthn-authenticator-rs = { version = "0.5", features = ["softpasskey"] }
-webauthn-rs-proto = "0.5"
+webauthn-authenticator-rs = { version = "0.6", features = ["softpasskey"] }
+webauthn-rs-proto = "0.6"
 # The JSON-LD processor behind oxigraph's RdfParser (vendored, see
 # vendor/README.md), called directly by tests/w3c_jsonld_api_manifests.rs for
 # the `rdfDirection` option RdfParser does not expose. No features here: its

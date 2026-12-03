@@ -43,6 +43,49 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dataset page and the Validation page show it as "Nothing was checked"
   instead of "Conforms". The dataset page also names the profiles of a run
   that checked nothing or were withheld.
+- **A registry entry says what it holds.** Each version of a model-registry
+  entry now carries counts of its classes, properties, concepts, individuals,
+  shapes and rules (`facets` on `GET /api/models` and on the version routes,
+  with the `triples` they were counted over and a `capped` flag for content
+  above two million triples). They are the kind detector's own tallies, taken
+  when a version is uploaded or seeded, by a pass at start for versions that
+  have none, and again when a version is opened after its content changed.
+  The registry page and a version's row show the non-zero ones as chips, so a
+  concept scheme says "143 concepts" and a quality profile "74 individuals"
+  instead of reading as an entry with no classes. `kind` is unchanged. See
+  `docs/notes/registry-entry-kinds.md`.
+- **The model viewer's class hierarchy shows what a class carries and what
+  is typed with it.** Selecting a class now lists, next to its axioms, its
+  attributes and its relations (outgoing and incoming), each property once:
+  what `rdfs:domain`/`rdfs:range` (also through an `owl:unionOf` domain) and
+  the applicable SHACL property shapes (`sh:targetClass`, or a shape that is
+  itself the class; blank-node property shapes included) say about it is
+  merged into one row with cardinality, datatype or target class, node kind,
+  `sh:in` size and pattern, and badges for where it is stated. Properties a
+  class inherits from its superclasses follow its own, grouped by ancestor.
+  Properties that only shapes describe are listed too, as relations when the
+  shape gives `sh:class`. Property shapes with a complex path appear under the
+  applicable shapes, each of which links to the SHACL tab; a declared
+  property opens in the properties tab, and a related class is selected in the
+  tree. An instances section lists the individuals typed with the class in the
+  model (optionally with those of its subclasses) and, looked up when the
+  class is selected, the count and first 50 of those in data the caller may
+  read over `/sparql`, which is scoped to the caller's graphs as for any query.
+  The model viewer also opens on a term given as `?term=<iri>`: a class is
+  selected in the hierarchy, a property opens in the properties tab and a
+  shape in the SHACL tab, so another page can link straight to a term.
+- **The resource page says where a resource belongs.** A "Model and data"
+  card names the model that defines a term, the classes an instance is typed
+  with and the model that defines each, the dataset that holds it and the
+  model that dataset declares it conforms to, and, for a class, how many
+  instances it has in which dataset and which datasets conform to its model.
+  Every line is a link: to the model viewer on the version (on the term, with
+  `?term=`), to the dataset, to the class. The card is answered by the new
+  `GET /api/browse/resource/context?iri=…[&graph=…]`, which reads only graphs
+  the caller may read, so a model, a dataset or an instance count behind a
+  graph the caller cannot read is left out. A model held in several versions
+  is named once, by the version the page is scoped to, else its latest
+  published one.
 - **A purge can attribute an erased account's history to "Deleted user"
   (`OTS_PURGE_ATTRIBUTION`).** The commit trail and `full` statement
   provenance name the account behind each write
@@ -148,6 +191,35 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   restating a named property shape of its base) is validated against the
   highest `sh:minCount` and the lowest `sh:maxCount`; the engine used to take
   whichever value it read first.
+- **A rejected bearer token is answered `401`, no longer served as an
+  anonymous request.** On the routes that also serve anonymous callers
+  (`/sparql`, the Graph Store reads, `/api/datasets/…`, the linked-data
+  pages) a request whose `Authorization: Bearer` token had expired or was
+  revoked got the anonymous answer: `200` with the public view,
+  `"can_write": false` on a dataset the account owns, a query result without
+  the private graphs. A client could not tell a missing right from an expired
+  token. Such a request now gets `401` with `WWW-Authenticate: Bearer
+  error="invalid_token"` (RFC 6750 §3.1). Routes that require a credential
+  send the same challenge, and CORS exposes the header. **API clients:** on
+  that `401`, renew the token and repeat the request. Unchanged: a request
+  without credentials; a stale session cookie, which is ignored where
+  anonymous callers are served; `/health` and `/livez`; and a token issued
+  by a party this instance has no trust relationship with, so an identity
+  assertion from a peer that is not trusted here is still answered as
+  anonymous. One from a trusted peer that fails is refused, and the `SERVICE`
+  call that carried it fails where it used to match public data only. The
+  web interface renews its session when one of its calls meets the `401`.
+  `docs/auth.md`, "When a credential is rejected".
+- **A SKOS concept scheme in a dataset no longer raises the "vocabulary in a
+  dataset" banner, and a model's page no longer shows the "instance data in a
+  registry" banner on every visit.** A thesaurus is data, so concepts and
+  schemes alone are not schema; the banner stays for properties, classes,
+  shapes and rules kept in a dataset, with its *Convert* action. An entry's
+  chips replace the banner on the registry pages. The Vocabulary Search page
+  now searches all four term types by default (class, property, datatype and
+  instance), so the concepts of a scheme and the individuals of a profile are
+  found without switching the Instance filter on; the API's own default stays
+  `class,property`, as in LOV.
 - With the accounts-dashboard plugin compiled in, a malformed
   `OTS_ACCOUNTS_DASHBOARD_GATEWAY_USAGE_URL`, or a raw
   `OTS_ACCOUNTS_DASHBOARD_GATEWAY_KEY` under `OTS_ENV=production`, now stops
@@ -172,6 +244,55 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **A seed bundle's model of several graphs is served, hashed and deleted
+  whole.** The seeder recorded the first graph of a `[[data_models]]` version
+  as its base graph and the others as its sub-graphs, but the version download,
+  the content revision (`ETag`), the term lookup and the delete of an entry
+  take the sub-graphs as the version's content, so the first graph was missing
+  from all of them (and survived `DELETE /api/models/{id}`), while the content
+  digest and the conformance layer, which read base graph and sub-graphs, did
+  include it. A version of several graphs now records every graph, the first
+  included, as a sub-graph; a version of one graph is recorded as before. A
+  start repairs the records an earlier build wrote: a version the bundle
+  registered, whose base graph is the manifest's first graph and whose
+  sub-graphs are exactly the others, gets the first graph listed, and nothing
+  else is touched. `DataModelVersion::content_graphs` now answers "which graphs
+  hold this version's triples" for the download, the revision hash, the delete,
+  the branch view, merges and the term lookup alike.
+- **The shape graph editor opens and stays usable on large shape graphs.**
+  On a shape graph of about 20 MB (thousands of node shapes, every blank node
+  a labelled subject, long `sh:in` and `sh:or` lists, SPARQL-based targets)
+  `/shacl/shapes/:id` froze the browser tab for good. The Turtle was parsed
+  twice on the main thread, every shape card and property row was rendered at
+  once (hundreds of thousands of elements), every edit re-serialised the
+  whole document and re-parsed it, and the source view handed all of it to
+  CodeMirror up front. The text is now parsed once per change, in a Web Worker
+  when it is half a megabyte or more, with a loading state shown first. Past
+  100 shapes (or that half megabyte) the builder shows a filter on shape name,
+  IRI, target and property path, a "N of M shapes" line and 25 shapes at a
+  time with "Show more"; a shape with over 30 properties shows 20 behind
+  "Show all". A shape added with "Add shape" is shown and focused whatever the
+  filter or page. On a large document an edit is marked unsaved at once and
+  written to Turtle after a short pause, and before a save or a switch to the
+  source view. The source editor is created when the source view is first
+  opened; from 2 MB it runs without completion, folding and line wrapping, and
+  from 8 MB it asks before opening. The revision preview shows the first
+  200 KB of a large revision with a "Show everything" button, the target class
+  chips stop at 24, and an opened graph in the add-shapes catalog lists 200
+  shapes at a time. Graphs of up to 100 shapes look and behave as before.
+- **A model kept in several graphs is no longer empty when opened from the
+  model viewer.** The viewer's "Open" and "View graph" links scope the
+  resource page and the triple browser to the version's base graph. A version
+  stored as several graphs keeps its triples in its sub-graphs, so for such a
+  model the resource page of a term showed no statement, no label and nothing
+  to follow, and the triple browser, its graph view and its facets showed
+  nothing at all. Asked for the base graph of a version that lists sub-graphs,
+  `GET /api/browse/resource`, `/api/browse/triples` and `/api/browse/facets`
+  now read the version's graphs (those the caller may read); rows carry the
+  sub-graph they come from. Any other graph is read as itself, as before.
+  The triple browser also sends the graph a link opened it on with its facets
+  request: "Terms in scope" used to list the terms of everything the caller
+  can read next to the rows of that one graph.
 - **An OWL model uploaded without a `kind` is registered as a data model.**
   Kind detection weighed a graph's classes against its properties plus its
   SKOS statements, and counted every `skos:` predicate on any subject
@@ -376,6 +497,40 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   retention checklist.
 
 ### Security
+- **`curve25519-dalek` and `calamine` updated for two published advisories.**
+  `curve25519-dalek` 5.0.0 to 5.1.0 clears RUSTSEC-2026-0620: in its AVX-512
+  backend, scalar multiplication on a point an attacker chose could return a
+  wrong result. Two copies were in the tree, 5.0.0 under `openidconnect` and
+  4.1.3 under `age` (backup encryption). No 4.x release has the fix, so `age`
+  moves from 0.12 to 0.13, which builds on the 5.x line, and one patched copy
+  is left. The 5.0.0 copy only compiled that backend in when the build asked
+  for it (`-C target-cpu=native` on an AVX-512 machine, or the AVX-512 target
+  features), the 4.1.3 copy only under a nightly compiler. The release image
+  and a plain `cargo build` on stable do neither, and the X25519 key
+  agreement that backups use is not affected in any build. `calamine` 0.38 to
+  0.39 clears RUSTSEC-2026-0628: crafted `.xls`, `.xlsb` and `.ods` files
+  could panic or allocate without bound. Asset metadata extraction opens
+  every spreadsheet that is not CSV or TSV with calamine's XLSX reader, so an
+  upload did not reach those three readers. `pin-project-lite` 0.2.17 was
+  yanked and moves to 0.2.19. Encrypted backups keep their format and their
+  keys: a backup written before this update restores after it, and one
+  written after it restores with the earlier release. `age` 0.13 marks X25519
+  recipients as deprecated in favour of post-quantum ones; the server goes on
+  reading the `age1…` recipient that `OTS_BACKUP_ENCRYPTION_KEY_PATH` points
+  at and does not accept a post-quantum recipient yet. No setting changes.
+  The `deny.toml` exception for `crypto-bigint` 0.5 (RUSTSEC-2026-0387) is
+  gone, because `age` 0.13 no longer pulls that line in.
+- **`lettre` and `url` updated for seven published advisories.** `lettre`
+  0.11.23 to 0.11.24 clears RUSTSEC-2026-0560 to 0565: a STARTTLS response
+  injection that lets a man in the middle forge SMTP replies, missing
+  dot-stuffing after a bare LF or CR (SMTP command injection), a panic on an
+  `EHLO` reply line of only white space, a panic on a mailbox display name
+  with CR or LF, messages for an address with a quoted local part going to a
+  different address, and unbounded buffering of an SMTP reply. `url` 2.5.8 to
+  2.5.9 clears RUSTSEC-2026-0592, a stack overflow in `Url::origin()` on
+  deeply nested `blob:` URLs. `Cargo.lock` only (their small companions
+  `email-encoding` and `form_urlencoded` move with them); no API or setting
+  changes. A deployment that sends mail over SMTP should take this update.
 - **A dataset's history no longer shows every reader who changed it, or the
   quads it no longer holds (breaking for unprivileged feed consumers).** Two
   runtime settings, both `writers` by default, with `signed-in` and `readers`
