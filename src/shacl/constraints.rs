@@ -487,6 +487,7 @@ impl<'a> ResultCtx<'a> {
             source_constraint_component: component.to_string(),
             message,
             annotations: Vec::new(),
+            shapes_graph: None,
             terms: ResultTerms {
                 focus_node: Some(self.focus_node.clone()),
                 value: value.cloned(),

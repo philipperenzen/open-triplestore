@@ -45,7 +45,8 @@
     getGeoStats,
     getDatasetConformance,
   } from '../lib/api.js';
-  import { unwrapValidationRun, validationErrorMessage, formatShaclPath } from '../lib/validationReport.js';
+  import { unwrapValidationRun, validationErrorMessage, formatShaclPath, validationVerdict } from '../lib/validationReport.js';
+  import UncheckedProfilesNote from '../components/UncheckedProfilesNote.svelte';
   import { toastSuccess } from '../lib/toast.ts';
   import { compactNumber } from '../lib/format.ts';
   import { RESOURCE_ROLES, RESOURCE_ROLE_RANK } from '../lib/permissions.js';
@@ -61,7 +62,7 @@
   // eagerly-imported page would otherwise drag it into.
   import RdfTerm from '../components/RdfTerm.svelte';
   import ContextMenu from '../components/ContextMenu.svelte';
-  import { Plus, Trash2, Check, X as XIcon, Loader2, ShieldCheck, LayoutGrid, Terminal, Network, Bookmark, Boxes, MapPin, Rows3, Activity, Copy, CheckCheck, Edit2, Power, Upload, Link as LinkIcon, Globe, Lock, Database, Info, Tag, ChevronLeft, ChevronRight, Unlink, Users, UserPlus, History, FolderOpen, Maximize2, Brain, FileDiff } from 'lucide-svelte';
+  import { Plus, Trash2, Check, CircleAlert, X as XIcon, Loader2, ShieldCheck, LayoutGrid, Terminal, Network, Bookmark, Boxes, MapPin, Rows3, Activity, Copy, CheckCheck, Edit2, Power, Upload, Link as LinkIcon, Globe, Lock, Database, Info, Tag, ChevronLeft, ChevronRight, Unlink, Users, UserPlus, History, FolderOpen, Maximize2, Brain, FileDiff } from 'lucide-svelte';
   import { Parser as N3Parser } from 'n3';
   import ConfirmModal from '../components/ConfirmModal.svelte';
   import AttachShapesDialog from '../components/AttachShapesDialog.svelte';
@@ -467,6 +468,9 @@
 
   // Validation
   let validationReport = null;
+  // 'conforms', 'does_not_conform' or 'nothing_checked': a report without
+  // results whose shapes selected no node is not one the data conforms to.
+  $: validationVerdictNow = validationReport ? validationVerdict(validationReport) : null;
   let validating = false;
   let shapesGraphIri = '';
   let validationError = '';
@@ -1936,11 +1940,12 @@
   {/if}
 
   {#if validationReport}
-    <div class="report" class:conforms={validationReport.conforms}>
-      <p><strong>{#if validationReport.conforms}<Check size={14} /> {$i18nT('pages.datasetDetail.conforms')}{:else}<XIcon size={14} /> {$i18nT('pages.datasetDetail.doesNotConform')}{/if}</strong>
+    <div class="report" class:conforms={validationVerdictNow === 'conforms'} class:unchecked={validationVerdictNow === 'nothing_checked'}>
+      <p><strong>{#if validationVerdictNow === 'conforms'}<Check size={14} /> {$i18nT('pages.datasetDetail.conforms')}{:else if validationVerdictNow === 'nothing_checked'}<CircleAlert size={14} /> {$i18nT('pages.datasetDetail.nothingChecked')}{:else}<XIcon size={14} /> {$i18nT('pages.datasetDetail.doesNotConform')}{/if}</strong>
         — {validationReport.results_count} {$i18nT('pages.datasetDetail.results')}
         {#if validationRanAt}<span class="run-meta" title={validationRanAt}> · {fmtDateTime(validationRanAt)}</span>{/if}</p>
       {#if validationPartial}<PartialRunNote />{/if}
+      <UncheckedProfilesNote report={validationReport} />
       {#if validationReport.results.length > 0}
         <table>
           <thead>
@@ -1969,7 +1974,9 @@
       <ul class="val-history-list">
         {#each validationHistory as run (run.id)}
           <li class="val-history-item">
-            {#if run.conforms}
+            {#if run.nothing_checked}
+              <span class="vh-pill vh-unchecked"><CircleAlert size={11} /> {$i18nT('pages.datasetDetail.nothingChecked')}</span>
+            {:else if run.conforms}
               <span class="vh-pill vh-ok"><Check size={11} /> {$i18nT('pages.datasetDetail.conforms')}</span>
             {:else}
               <span class="vh-pill vh-fail"><XIcon size={11} /> {run.results_count} {$i18nT('pages.datasetDetail.results')}</span>
@@ -2249,10 +2256,11 @@
           <p class="error validation-error">{validationError}</p>
         {/if}
         {#if validationReport}
-          <div class="report" class:conforms={validationReport.conforms}>
-            <p><strong>{#if validationReport.conforms}<Check size={14} /> {$i18nT('pages.datasetDetail.conforms')}{:else}<XIcon size={14} /> {$i18nT('pages.datasetDetail.doesNotConform')}{/if}</strong>
+          <div class="report" class:conforms={validationVerdictNow === 'conforms'} class:unchecked={validationVerdictNow === 'nothing_checked'}>
+            <p><strong>{#if validationVerdictNow === 'conforms'}<Check size={14} /> {$i18nT('pages.datasetDetail.conforms')}{:else if validationVerdictNow === 'nothing_checked'}<CircleAlert size={14} /> {$i18nT('pages.datasetDetail.nothingChecked')}{:else}<XIcon size={14} /> {$i18nT('pages.datasetDetail.doesNotConform')}{/if}</strong>
               — {validationReport.results_count} {$i18nT('pages.datasetDetail.results')}</p>
             {#if validationPartial}<PartialRunNote />{/if}
+      <UncheckedProfilesNote report={validationReport} />
             {#if validationReport.results.length > 0}
               <table>
                 <thead><tr><th>{$i18nT('pages.datasetDetail.severity')}</th><th>{$i18nT('pages.datasetDetail.focusNode')}</th><th>{$i18nT('pages.datasetDetail.path')}</th><th>{$i18nT('pages.datasetDetail.message')}</th></tr></thead>
@@ -2721,6 +2729,7 @@
   .report { padding: 0.75rem; border-radius: 6px; margin-top: 0.5rem; }
   .report.conforms { background: #d4edda; }
   .report:not(.conforms) { background: #f8d7da; }
+  .report.unchecked { background: #fef3c7; }
   .run-meta { font-weight: 400; font-size: 0.78rem; opacity: 0.75; }
   .validation-error { margin: 0.5rem 0 0; }
 
@@ -2730,9 +2739,11 @@
   .vh-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 0.68rem; padding: 1px 7px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
   .vh-ok { background: #dcfce7; color: #15803d; }
   .vh-fail { background: #fee2e2; color: #b91c1c; }
+  .vh-unchecked { background: #fef3c7; color: #92400e; }
   .vh-time { color: var(--ink-400, #9ca3af); }
   :global(:is([data-theme="dark"], .dark)) .vh-ok { background: rgba(16,185,129,0.18); color: #6ee7b7; }
   :global(:is([data-theme="dark"], .dark)) .vh-fail { background: rgba(239,68,68,0.18); color: #fca5a5; }
+  :global(:is([data-theme="dark"], .dark)) .vh-unchecked { background: rgba(245,158,11,0.18); color: #fcd34d; }
 
   .shapes-studio-note { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
   .shapes-studio-note span { flex: 1; min-width: 0; }
@@ -3238,6 +3249,7 @@
 
   :global(:is([data-theme="dark"], .dark)) .report.conforms { background: rgba(16,185,129,0.16); }
   :global(:is([data-theme="dark"], .dark)) .report:not(.conforms) { background: rgba(220,38,38,0.16); }
+  :global(:is([data-theme="dark"], .dark)) .report.unchecked { background: rgba(217,119,6,0.18); }
   :global(:is([data-theme="dark"], .dark)) .sev-violation { background: rgba(220,38,38,0.18); color: #fca5a5; }
   :global(:is([data-theme="dark"], .dark)) .sev-warning { background: rgba(245,158,11,0.18); color: #fcd34d; }
   :global(:is([data-theme="dark"], .dark)) .sev-info { background: rgba(6,182,212,0.16); color: #67e8f9; }

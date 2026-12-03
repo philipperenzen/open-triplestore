@@ -26,6 +26,12 @@
 //! live graph, and validates those nodes (`gate_focus`); when that
 //! cannot be bounded it stages the whole live graph, as every merge used to.
 //!
+//! A requirement profile ([`crate::shacl::profiles`]) names no target, so by
+//! itself it gates nothing. Every gate reads one together with its base, as
+//! one shapes graph: a pipeline when it composes both, the bindings and the
+//! dataset's own gate wherever the base lies within their reach
+//! ([`gate_units`]).
+//!
 //! A datasource run stages its candidate graph in the store before the graph
 //! joins its dataset, so [`discover_gates_joining`] finds the gates of the
 //! dataset it is about to join, and [`evaluate_every_gate`] runs them all over
@@ -40,7 +46,8 @@ use oxigraph::model::{GraphName, NamedNode, Quad, Term};
 use crate::auth::db::AuthDb;
 use crate::auth::middleware::AuthenticatedUser;
 use crate::auth::models::Dataset;
-use crate::shacl::report::ValidationReport;
+use crate::shacl::profiles::Unit;
+use crate::shacl::report::{UnitRole, ValidationReport};
 use crate::store::TripleStore;
 
 use super::bindings;
@@ -110,6 +117,7 @@ pub(crate) fn report_for_writer(
             source_constraint: "withheld".to_string(),
             source_constraint_component: String::new(),
             annotations: Vec::new(),
+            shapes_graph: None,
             terms: Default::default(),
             message: format!(
                 "The write does not conform to the shapes that gate this graph ({} result(s)). \
@@ -120,6 +128,7 @@ pub(crate) fn report_for_writer(
         }],
         results_count: 1,
         metrics: None,
+        units: Vec::new(),
     }
 }
 
@@ -183,11 +192,13 @@ pub(crate) fn gate_error(reason: impl std::fmt::Display) -> ValidationReport {
             source_constraint: "gate-evaluation-failure".to_string(),
             source_constraint_component: String::new(),
             annotations: Vec::new(),
+            shapes_graph: None,
             terms: Default::default(),
             message,
         }],
         results_count: 1,
         metrics: None,
+        units: Vec::new(),
     }
 }
 
@@ -319,7 +330,11 @@ fn write_gates(
             main_store,
             &temp,
             graph_iri,
-            &needed_graphs,
+            GateShapes {
+                studio,
+                gates: &gates,
+                needed: &needed_graphs,
+            },
             write,
             focus_allowed,
             staging,
@@ -407,7 +422,11 @@ fn delta_gates<'q>(
         main_store,
         &temp,
         graph_iri,
-        &needed_graphs,
+        GateShapes {
+            studio,
+            gates: &gates,
+            needed: &needed_graphs,
+        },
         write,
         focus_allowed,
         staging,
@@ -446,7 +465,7 @@ fn stage_future(
     main_store: &TripleStore,
     temp: &TripleStore,
     graph_iri: &str,
-    needed_graphs: &BTreeSet<String>,
+    read: GateShapes<'_>,
     write: Delta<'_>,
     focus_allowed: bool,
     staging: &mut Staging,
@@ -454,11 +473,11 @@ fn stage_future(
     use super::gate_focus::{self, Plan};
     let plan = if !focus_allowed {
         Plan::Whole("the whole graph was asked for".to_string())
-    } else if needed_graphs.contains(graph_iri) {
+    } else if read.needed.contains(graph_iri) {
         // The write changes a gate's own shapes, which reach every target.
         Plan::Whole("the written graph holds a gate's shapes".to_string())
     } else {
-        match gate_shapes(temp, needed_graphs) {
+        match gate_shapes(temp, &read) {
             Err(why) => Plan::Whole(why),
             Ok(shapes) => gate_focus::plan(
                 main_store,
@@ -511,10 +530,10 @@ fn stage_future(
 /// fails to load fails the gate when it is evaluated.
 fn gate_shapes(
     temp: &TripleStore,
-    needed_graphs: &BTreeSet<String>,
+    read: &GateShapes<'_>,
 ) -> Result<Vec<crate::shacl::shapes::Shape>, String> {
     let mut shapes = Vec::new();
-    for g in needed_graphs {
+    for g in read.needed {
         match crate::shacl::entailment::declared_regimes(temp, g) {
             Ok(r) if r.is_empty() => {}
             Ok(_) => return Err(format!("shapes graph <{g}> declares sh:entailment")),
@@ -522,7 +541,43 @@ fn gate_shapes(
         }
         shapes.extend(crate::shacl::engine::load_shapes(temp, g)?);
     }
+    // A requirement profile is validated together with its base, as one
+    // shapes graph: its shapes get the base's targets there, which neither
+    // graph's own shapes show. So the plan reads, as one, exactly what each
+    // gate will: a pipeline's profiles among the graphs it composes, the
+    // bindings' and the dataset gate's as they were discovered.
+    let mut unions: Vec<Vec<String>> = Vec::new();
+    for p in &read.gates.pipelines {
+        let graphs = pipeline_shape_graphs(read.studio, p).map_err(|_| {
+            format!(
+                "the shape graphs of pipeline '{}' could not be resolved",
+                p.id
+            )
+        })?;
+        unions.extend(
+            crate::shacl::profiles::units_among(temp, &graphs)
+                .into_iter()
+                .map(|unit| unit.graphs),
+        );
+    }
+    unions.extend(read.gates.binding_units.iter().map(|u| u.graphs.clone()));
+    if let Some(gate) = &read.gates.dataset_gate {
+        unions.push(gate.unit.clone());
+    }
+    for graphs in unions.iter().filter(|graphs| graphs.len() > 1) {
+        shapes.extend(crate::shacl::engine::load_shapes_union(temp, graphs)?);
+    }
     Ok(shapes)
+}
+
+/// What the gates of one write read: the gates, how a pipeline's shape
+/// graphs are resolved, and every shape graph copied into the sandbox for
+/// them.
+#[derive(Clone, Copy)]
+struct GateShapes<'a> {
+    studio: &'a ShaclStudioStore,
+    gates: &'a GateSet,
+    needed: &'a BTreeSet<String>,
 }
 
 /// Cheap pre-check for bulk import: does *any* gate apply to writes into
@@ -633,6 +688,10 @@ pub fn summarize_report(report: &ValidationReport, max_results: usize) -> String
 pub struct GateSet {
     pipelines: Vec<ValidationPipeline>,
     binding_graphs: BTreeSet<String>,
+    /// What the binding gate validates against: each bound shape graph by
+    /// itself, a requirement profile among them with the graphs of its base
+    /// ([`gate_units`]).
+    binding_units: Vec<Unit>,
     dataset_gate: Option<DatasetGate>,
 }
 
@@ -640,6 +699,10 @@ pub struct GateSet {
 struct DatasetGate {
     dataset_id: String,
     shapes_graph: String,
+    /// What the gate validates against, read as one shapes graph:
+    /// `shapes_graph`, then, when it is a requirement profile, the graphs of
+    /// its base ([`gate_units`]).
+    unit: Vec<String>,
 }
 
 /// Called with what a dataset's `shacl_on_write` gate found — its dataset,
@@ -794,25 +857,164 @@ fn discover_gates_in(
         let ds_iri = bindings::dataset_target_iri(base_url, &ds.id);
         binding_graphs.extend(bindings_of(&ds_iri)?);
     }
+    let reach = Reach {
+        main_store,
+        auth_db,
+        base_url,
+        dataset: owning_dataset,
+        bound: &binding_graphs,
+    };
+    let bound: Vec<String> = binding_graphs.iter().cloned().collect();
+    let binding_units = gate_units(&reach, &bound)?;
+    if let Some(unit) = binding_units.iter().find(|unit| unit.withheld) {
+        // The name of a graph some dataset holds as private is not every
+        // writer's to read.
+        let profile = match auth_db.is_private_dataset_graph(&unit.graph) {
+            Ok(false) => format!("the shape graph <{}> bound here", unit.graph),
+            _ => "a shape graph bound here".to_string(),
+        };
+        return Err(gate_error(format!(
+            "{profile} is a profile of a shapes graph outside the gate's reach, and a profile is \
+             not validated without its base. Bind the base as well, or add it to the dataset, to \
+             gate writes with the profile"
+        )));
+    }
 
     // (c) The dataset's own gate (`shacl_on_write` + `shapes_graph_iri`).
-    let dataset_gate = owning_dataset
+    let dataset_gate = match owning_dataset
         .filter(|ds| ds.shacl_on_write)
         .and_then(|ds| {
             ds.shapes_graph_iri
                 .clone()
                 .filter(|iri| !iri.is_empty())
-                .map(|shapes_graph| DatasetGate {
-                    dataset_id: ds.id.clone(),
-                    shapes_graph,
-                })
-        });
+                .map(|shapes_graph| (ds, shapes_graph))
+        }) {
+        Some((ds, shapes_graph)) => {
+            let unit = match gate_units(&reach, std::slice::from_ref(&shapes_graph))?
+                .into_iter()
+                .next()
+            {
+                Some(unit) if unit.withheld => {
+                    return Err(gate_error(format!(
+                        "the dataset's shapes graph <{shapes_graph}> is a profile of a shapes \
+                         graph outside the dataset's reach, and a profile is not validated \
+                         without its base. Add the base to the dataset, or bind it, to gate \
+                         writes with it"
+                    )))
+                }
+                Some(unit) => unit.graphs,
+                None => vec![shapes_graph.clone()],
+            };
+            Some(DatasetGate {
+                dataset_id: ds.id.clone(),
+                unit,
+                shapes_graph,
+            })
+        }
+        None => None,
+    };
 
     Ok(GateSet {
         pipelines,
         binding_graphs,
+        binding_units,
         dataset_gate,
     })
+}
+
+/// Where the bindings and a dataset's own gate look for the base of a
+/// requirement profile: what holding or binding it has put before the
+/// written graph, and what anyone may read.
+#[derive(Clone, Copy)]
+struct Reach<'a> {
+    main_store: &'a TripleStore,
+    auth_db: &'a AuthDb,
+    base_url: &'a str,
+    /// The dataset that holds the written graph, when one does.
+    dataset: Option<&'a Dataset>,
+    /// The shape graphs bound to the written graph and to that dataset.
+    bound: &'a BTreeSet<String>,
+}
+
+/// What a gate validates `shapes_graphs` as: each graph by itself, and a
+/// requirement profile among them with the graphs of its base, read as one
+/// ([`crate::shacl::profiles`]). A profile restates shapes of its base and
+/// names no target, so by itself it would select no node and let every write
+/// through.
+///
+/// The base is whatever the profile names or restates **within the reach**:
+/// the shape graphs bound to the written graph and its dataset, the dataset's
+/// own graphs, the graphs of the model version it conforms to when anyone may
+/// read that model, or a graph anyone may read. The profile's content decides
+/// what joins the gate, and a refusal quotes the shapes it validated against:
+/// whoever may write the profile, or declare the model a dataset conforms to
+/// (neither asks for read access to what is named), is not thereby a reader
+/// of every graph that names. A base outside the reach is not read: its
+/// profile comes back `withheld`, the gate cannot be evaluated, and the
+/// caller refuses the write like any gate that cannot.
+fn gate_units(reach: &Reach<'_>, shapes_graphs: &[String]) -> Result<Vec<Unit>, ValidationReport> {
+    let Reach {
+        main_store,
+        auth_db,
+        base_url,
+        dataset,
+        bound,
+    } = *reach;
+    // The common case, settled by a few index probes: no profile, and each
+    // graph is what it always was, a unit by itself.
+    if !shapes_graphs
+        .iter()
+        .any(|g| crate::shacl::profiles::may_be_profile(main_store, g))
+    {
+        return Ok(shapes_graphs
+            .iter()
+            .map(|g| Unit {
+                graph: g.clone(),
+                graphs: vec![g.clone()],
+                role: UnitRole::Base,
+                withheld: false,
+            })
+            .collect());
+    }
+    let mut graphs: Vec<String> = shapes_graphs.to_vec();
+    let mut add = |g: String| {
+        if !graphs.contains(&g) {
+            graphs.push(g);
+        }
+    };
+    bound.iter().cloned().for_each(&mut add);
+    if let Some(dataset) = dataset {
+        auth_db
+            .list_dataset_graphs(&dataset.id)
+            .map_err(|e| {
+                gate_error(format!(
+                    "listing the graphs of dataset '{}': {e}",
+                    dataset.id
+                ))
+            })?
+            .into_iter()
+            .for_each(&mut add);
+        crate::conformance::model_graphs_for_dataset(main_store, auth_db, base_url, dataset, None)
+            .into_iter()
+            .for_each(&mut add);
+    }
+    // Outside those: only what anyone may read.
+    let public = std::cell::OnceCell::new();
+    let anyone_reads = |g: &str| -> bool {
+        public
+            .get_or_init(|| crate::auth::acl::readable_graph_iris(auth_db, None).ok())
+            .as_ref()
+            .is_some_and(|readable| readable.contains(g))
+            && !auth_db.is_private_dataset_graph(g).unwrap_or(true)
+    };
+    Ok(crate::shacl::profiles::units(
+        main_store,
+        shapes_graphs,
+        &crate::shacl::profiles::Scope {
+            graphs: &graphs,
+            may_read: Some(&anyone_reads),
+        },
+    ))
 }
 
 /// The graphs holding a pipeline's shapes, resolved from its shape-graph ids.
@@ -856,11 +1058,18 @@ fn needed_shape_graphs(
     gates: &GateSet,
 ) -> Result<BTreeSet<String>, ValidationReport> {
     let mut needed: BTreeSet<String> = gates.binding_graphs.clone();
+    // The bases of the bound profiles, bound themselves or not.
+    needed.extend(
+        gates
+            .binding_units
+            .iter()
+            .flat_map(|unit| unit.graphs.iter().cloned()),
+    );
     for p in &gates.pipelines {
         needed.extend(pipeline_shape_graphs(studio, p)?);
     }
     if let Some(g) = &gates.dataset_gate {
-        needed.insert(g.shapes_graph.clone());
+        needed.extend(g.unit.iter().cloned());
     }
     Ok(needed)
 }
@@ -998,12 +1207,12 @@ fn each_gate(
         }
     }
 
-    // Binding gates — enforced at the default Violation threshold.
+    // Binding gates — enforced at the default Violation threshold. A bound
+    // profile is read with its base, bound itself or not.
     if !gates.binding_graphs.is_empty() {
-        let shape_graphs: Vec<String> = gates.binding_graphs.iter().cloned().collect();
-        let outcome = super::run::run_gate_validation(
+        let outcome = super::run::run_gate_units(
             store,
-            &shape_graphs,
+            &gates.binding_units,
             &data_graphs,
             SeverityThreshold::Violation,
             focus,
@@ -1013,7 +1222,7 @@ fn each_gate(
             gate: GateSource::Bindings,
             refuses: !outcome.passes,
             report: outcome.report,
-            shape_graphs,
+            shape_graphs: crate::shacl::profiles::graphs_read(&gates.binding_units),
         };
         if !visit(verdict) {
             return Ok(());
@@ -1026,13 +1235,29 @@ fn each_gate(
     if let Some(DatasetGate {
         dataset_id,
         shapes_graph,
+        unit,
     }) = &gates.dataset_gate
     {
         // `if let Ok(..)` dropped the error case, so a failing engine run meant
         // "no violations" and the write sailed through ungated.
-        let report = match focus {
-            Some(focus) => crate::shacl::validate_focused(store, shapes_graph, &data_graphs, focus),
-            None => crate::shacl::validate(store, shapes_graph, &data_graphs),
+        let report = match (unit.as_slice(), focus) {
+            // A profile with its base, as one shapes graph: each result says
+            // which of them states its constraint.
+            ([_, _, ..], focus) => crate::shacl::profiles::validate_units(
+                store,
+                &[crate::shacl::profiles::Unit {
+                    graph: shapes_graph.clone(),
+                    graphs: unit.clone(),
+                    role: crate::shacl::report::UnitRole::Profile,
+                    withheld: false,
+                }],
+                &data_graphs,
+                focus,
+            ),
+            (_, Some(focus)) => {
+                crate::shacl::validate_focused(store, shapes_graph, &data_graphs, focus)
+            }
+            (_, None) => crate::shacl::validate(store, shapes_graph, &data_graphs),
         }
         .map_err(|e| gate_error(format!("dataset shapes graph <{shapes_graph}>: {e}")))?;
         if let Some(hook) = on_dataset_gate {
@@ -1042,7 +1267,7 @@ fn each_gate(
             gate: GateSource::Dataset(dataset_id.clone()),
             refuses: !report.conforms,
             report,
-            shape_graphs: vec![shapes_graph.clone()],
+            shape_graphs: unit.clone(),
         });
     }
 
@@ -1908,6 +2133,7 @@ mod tests {
             source_constraint: "minCount".to_string(),
             source_constraint_component: String::new(),
             annotations: Vec::new(),
+            shapes_graph: None,
             terms: Default::default(),
             message: format!("missing name {n}"),
         };
@@ -1916,6 +2142,7 @@ mod tests {
             results: (0..4).map(mk).collect(),
             results_count: 4,
             metrics: None,
+            units: Vec::new(),
         };
         let s = summarize_report(&report, 2);
         assert!(s.starts_with("4 validation result(s)"), "{s}");

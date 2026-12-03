@@ -176,6 +176,9 @@ minted at `POST /api/auth/tokens`. Send it as `Authorization: Bearer <token>`.",
             crate::auth::handlers::SetResourceGrantRequest,
             // SHACL report types
             crate::shacl::report::ValidationReport,
+            crate::shacl::report::ValidationUnit,
+            crate::shacl::report::UnitRole,
+            crate::shacl::report::UnitOutcome,
             crate::shacl::report::RunMetrics,
             crate::shacl::report::ValidationResult,
             crate::shacl::report::ResultAnnotationValue,
@@ -1812,7 +1815,20 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
                 "Run SHACL validation against the dataset's shapes graph. The run reads only the \
                  dataset graphs the caller may read (a private graph only for the dataset's \
                  writers); a run that could not read all of them is answered as a test run \
-                 (`test: true`, `partial: true`) and not recorded.",
+                 (`test: true`, `partial: true`) and not recorded. The shapes graphs are \
+                 validated a unit at a time: each by itself, a requirement profile (a shapes \
+                 graph that names its base with `prof:isProfileOf` or `owl:imports`, or only \
+                 restates node shapes of another shapes graph with cardinalities) together \
+                 with its base, as one shapes graph. `report.units` lists them with their \
+                 `role` (`base` | `profile`), `focus_nodes`, `results_count`, `conforms` and \
+                 `outcome` (`conforms` | `does_not_conform` | `nothing_checked` | `withheld`): \
+                 a unit whose shapes selected no node is `nothing_checked`, and a profile \
+                 whose base the caller may not read is `withheld`, not validated at all, which \
+                 makes the run partial. Every result names the shapes graph that states its \
+                 constraint (`shapes_graph`); a constraint of the base is reported once. An \
+                 optional JSON body `{\"shapes_graph\": \"<iri>\"}` validates against that \
+                 graph instead of the dataset's own; when it is a profile, its base is added \
+                 the same way.",
                 vec![],
                 vec![
                     ("200", "Validation report"),
@@ -2091,7 +2107,9 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
             o(
                 "Validation",
                 "Validation history",
-                "Chronological summary of validation runs.",
+                "Chronological summary of validation runs. A run in which no shapes graph \
+                 selected a node carries `nothing_checked: true` next to its `conforms: true`: \
+                 nothing was validated, which is not a pass.",
                 vec![],
                 vec![("200", "Array of run summaries")],
                 false,

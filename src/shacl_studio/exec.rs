@@ -377,11 +377,15 @@ pub fn execute_pipeline_incremental(
         .filter(|r| !touched.contains(&r.focus_node))
         .cloned()
         .collect();
-    for shapes_graph in &shape_graphs {
-        let report = crate::shacl::validate_focused(main_store, shapes_graph, &read_graphs, focus)
+    // By the units a full run validates (a requirement profile together with
+    // its base), so what a touched node is re-checked against is what it was
+    // checked against. The merged report carries no unit summaries: they
+    // would count the touched nodes only.
+    let units = crate::shacl::profiles::units_among(main_store, &shape_graphs);
+    let report =
+        crate::shacl::profiles::validate_units(main_store, &units, &read_graphs, Some(focus))
             .map_err(|e| anyhow::anyhow!(e))?;
-        results.extend(report.results);
-    }
+    results.extend(report.results);
     let outcome = super::run::summarise(results, pipeline.severity_threshold);
     let duration_ms = started.elapsed().as_millis() as i64;
     let report_json = serde_json::to_string(&outcome.report).unwrap_or_else(|_| "{}".to_string());

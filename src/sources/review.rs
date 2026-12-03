@@ -1080,6 +1080,7 @@ mod tests {
             source_constraint: constraint.to_string(),
             source_constraint_component: String::new(),
             annotations: Vec::new(),
+            shapes_graph: None,
             terms: Default::default(),
             message: format!("{constraint} failed"),
         }
@@ -1137,6 +1138,7 @@ mod tests {
             ],
             results_count: 3,
             metrics: None,
+            units: Vec::new(),
         };
         assert_eq!(open_items(store, &source, &run, &report).unwrap(), 2);
         (source, run)
@@ -1310,6 +1312,7 @@ mod tests {
                 .collect(),
             results_count: 3,
             metrics: None,
+            units: Vec::new(),
         };
         // The cap is passed explicitly: the environment is shared by every
         // test in this process, so setting the variable here would race.

@@ -977,6 +977,7 @@
       "validating": "Validating…",
       "conforms": "Conforms",
       "doesNotConform": "Does not conform",
+      "nothingChecked": "Nothing was checked",
       "results": "result(s)",
       "severity": "Severity",
       "focusNode": "Focus Node",
@@ -1217,6 +1218,9 @@
       "detail": "Run reports and inspect conformance issues.",
       "validating": "Validating…",
       "conforms": "Conforms",
+      "nothingChecked": "Nothing was checked",
+      "nothingCheckedHint": "No shape of the shapes graphs selected a node, so nothing was validated.",
+      "nothingCheckedDesc": "No shape selected a node in {name}, so nothing was validated.",
       "issues": "{count}",
       "error": "Error",
       "notRun": "—",
@@ -3902,6 +3906,10 @@
     "partialRunNote": {
       "validate": "Partial run: some graphs or shapes graphs of this dataset are not yours to read, so this run left them out. It was not recorded, and the dataset's validation status is unchanged.",
       "infer": "Partial run: some shapes graphs of this dataset are not yours to read, so their rules did not run."
+    },
+    "uncheckedProfilesNote": {
+      "nothingChecked": "nothing was checked. The shapes this profile restates matched no node in the data.",
+      "withheld": "not validated. This profile extends a shapes graph that is not yours to read."
     },
     "prefixSearch": {
       "placeholder": "Search prefixes & vocabularies…",

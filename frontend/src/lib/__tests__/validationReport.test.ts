@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { unwrapValidationRun, validationErrorMessage } from '../validationReport.js';
+import {
+  unwrapValidationRun,
+  validationErrorMessage,
+  validationVerdict,
+  uncheckedProfiles,
+  type ValidationUnitRow,
+} from '../validationReport.js';
 
 const fullReport = {
   conforms: false,
@@ -113,5 +119,59 @@ describe('validationErrorMessage', () => {
 
   it('uses the built-in default fallback when none is given', () => {
     expect(validationErrorMessage(null)).toBe('Validation failed');
+  });
+});
+
+describe('validationVerdict', () => {
+  const unit = (outcome: ValidationUnitRow['outcome'], role: ValidationUnitRow['role'] = 'base'): ValidationUnitRow => ({
+    shapes_graph: `http://example.org/shapes/${role}-${outcome}`,
+    shapes_graphs: [`http://example.org/shapes/${role}-${outcome}`],
+    role,
+    focus_nodes: outcome === 'conforms' || outcome === 'does_not_conform' ? 3 : 0,
+    results_count: outcome === 'does_not_conform' ? 1 : 0,
+    conforms: outcome === 'conforms' || outcome === 'nothing_checked',
+    outcome,
+  });
+  const clean = (units: ValidationUnitRow[]) =>
+    unwrapValidationRun({ report: { conforms: true, results_count: 0, results: [], units } }).report!;
+
+  it('reads a report without units as it always did', () => {
+    const run = unwrapValidationRun({ report: { conforms: true, results_count: 0, results: [] } });
+    expect(run.report!.units).toEqual([]);
+    expect(validationVerdict(run.report!)).toBe('conforms');
+    expect(validationVerdict(unwrapValidationRun({ report: fullReport }).report!)).toBe('does_not_conform');
+  });
+
+  it('says nothing was checked when no unit selected a node', () => {
+    expect(validationVerdict(clean([unit('nothing_checked')]))).toBe('nothing_checked');
+    expect(validationVerdict(clean([unit('nothing_checked'), unit('withheld', 'profile')]))).toBe('nothing_checked');
+  });
+
+  it('conforms as soon as one unit checked something and found nothing', () => {
+    expect(validationVerdict(clean([unit('conforms'), unit('nothing_checked', 'profile')]))).toBe('conforms');
+  });
+
+  it('does not conform when the report has results, whatever its units say', () => {
+    const report = unwrapValidationRun({
+      report: { ...fullReport, units: [unit('nothing_checked')] },
+    }).report!;
+    expect(validationVerdict(report)).toBe('does_not_conform');
+  });
+});
+
+describe('uncheckedProfiles', () => {
+  it('names the profiles that checked nothing or were not run, and no base', () => {
+    const units = [
+      { shapes_graph: 'http://example.org/shapes/base', shapes_graphs: ['http://example.org/shapes/base'], role: 'base', focus_nodes: 0, results_count: 0, conforms: true, outcome: 'nothing_checked' },
+      { shapes_graph: 'http://example.org/shapes/profile/a', shapes_graphs: ['http://example.org/shapes/profile/a'], role: 'profile', focus_nodes: 0, results_count: 0, conforms: true, outcome: 'nothing_checked' },
+      { shapes_graph: 'http://example.org/shapes/profile/b', shapes_graphs: ['http://example.org/shapes/profile/b'], role: 'profile', focus_nodes: 0, results_count: 0, conforms: false, outcome: 'withheld' },
+      { shapes_graph: 'http://example.org/shapes/profile/c', shapes_graphs: ['http://example.org/shapes/profile/c', 'http://example.org/shapes/base'], role: 'profile', focus_nodes: 2, results_count: 0, conforms: true, outcome: 'conforms' },
+    ];
+    const report = unwrapValidationRun({ report: { conforms: true, results_count: 0, results: [], units } }).report!;
+    expect(uncheckedProfiles(report).map((u) => u.shapes_graph)).toEqual([
+      'http://example.org/shapes/profile/a',
+      'http://example.org/shapes/profile/b',
+    ]);
+    expect(uncheckedProfiles(unwrapValidationRun({ report: fullReport }).report!)).toEqual([]);
   });
 });

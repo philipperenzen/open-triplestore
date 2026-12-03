@@ -156,6 +156,7 @@ fn merged(
         results_count: results.len(),
         results,
         metrics: None,
+        units: Vec::new(),
     }
 }
 

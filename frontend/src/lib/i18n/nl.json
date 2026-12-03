@@ -977,6 +977,7 @@
       "validating": "Valideren…",
       "conforms": "Voldoet",
       "doesNotConform": "Voldoet niet",
+      "nothingChecked": "Niets gecontroleerd",
       "results": "resultaat/resultaten",
       "severity": "Ernst",
       "focusNode": "Focus-node",
@@ -1217,6 +1218,9 @@
       "detail": "Voer rapporten uit en inspecteer conformiteitsproblemen.",
       "validating": "Valideren…",
       "conforms": "Voldoet",
+      "nothingChecked": "Niets gecontroleerd",
+      "nothingCheckedHint": "Geen enkele shape in de shapes-graphs selecteerde een node; er is dus niets gevalideerd.",
+      "nothingCheckedDesc": "Geen enkele shape selecteerde een node in {name}; er is dus niets gevalideerd.",
       "issues": "{count}",
       "error": "Fout",
       "notRun": "—",
@@ -3902,6 +3906,10 @@
     "partialRunNote": {
       "validate": "Gedeeltelijke uitvoering: sommige grafen of shape-grafen van deze dataset mag u niet lezen, dus deze uitvoering heeft ze overgeslagen. Ze is niet vastgelegd en de validatiestatus van de dataset is ongewijzigd.",
       "infer": "Gedeeltelijke uitvoering: sommige shape-grafen van deze dataset mag u niet lezen, dus hun regels zijn niet uitgevoerd."
+    },
+    "uncheckedProfilesNote": {
+      "nothingChecked": "er is niets gecontroleerd. De shapes die dit profiel herhaalt, troffen geen node in de data.",
+      "withheld": "niet gevalideerd. Dit profiel bouwt voort op een shape-graaf die u niet mag lezen."
     },
     "prefixSearch": {
       "placeholder": "Zoek prefixen & vocabulaires…",

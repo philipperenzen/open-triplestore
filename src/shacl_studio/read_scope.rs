@@ -105,6 +105,26 @@ impl ReadScope {
                 && !self.withholds(&set.graph_iri))
     }
 
+    /// Whether the principal may read a shapes graph that something names
+    /// for them: a dry run's request, the `owl:imports` of a requirement
+    /// profile. By the `/sparql` rule, or through the endpoint that already
+    /// serves it to them: a Library entry they are shown, a graph of a model
+    /// version they may read. Never a graph some dataset holds as private
+    /// that they may not read, whatever else serves it. A graph registered
+    /// nowhere and served by nothing is an admin's.
+    pub fn may_read_shapes_graph(&self, state: &crate::server::AppState, graph_iri: &str) -> bool {
+        if self.withholds(graph_iri) {
+            return false;
+        }
+        self.may_read_graph(graph_iri)
+            || ShaclStudioStore::new(state.auth_db.pool())
+                .get_shape_graph_by_iri(graph_iri)
+                .ok()
+                .flatten()
+                .is_some_and(|set| self.may_read_set(&set))
+            || crate::conformance::model_graph_readable(state, self.user_id.as_deref(), graph_iri)
+    }
+
     /// Whether `graph_iri` is a graph some dataset holds as private that the
     /// principal may not read: withheld whatever Library entry names it.
     pub fn withholds(&self, graph_iri: &str) -> bool {
