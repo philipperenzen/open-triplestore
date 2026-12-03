@@ -447,6 +447,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   retention checklist.
 
 ### Security
+- **`calamine`, `age` and `curve25519-dalek` updated for two published
+  advisories.** `calamine` 0.38 to 0.39 clears RUSTSEC-2026-0628: crafted
+  `.xls`, `.xlsb` and `.ods` files could panic the process or drive an
+  unbounded allocation. The asset metadata code opens `.xlsx` workbooks only,
+  so it did not use the affected parsers, but the dependency is current now.
+  `curve25519-dalek` 5.0.0 to 5.1.0 and `age` 0.12 to 0.13 clear
+  RUSTSEC-2026-0620, an arithmetic bug in the AVX-512 backend of
+  `curve25519-dalek` on scalar multiplication of an attacker-chosen point:
+  5.1.0 carries the fix, and `age` 0.13 moves to `x25519-dalek` 3, which takes
+  the unpatched 4.x line (and the `elliptic-curve` 0.13 stack behind the
+  `RUSTSEC-2026-0387` ignore) out of the build. Backup encryption (the
+  `backup-encrypt` feature) keeps its X25519 recipients and needed no code
+  change. `Cargo.toml` and `Cargo.lock`; no API or setting changes.
 - **`lettre` and `url` updated for seven published advisories.** `lettre`
   0.11.23 to 0.11.24 clears RUSTSEC-2026-0560 to 0565: a STARTTLS response
   injection that lets a man in the middle forge SMTP replies, missing
