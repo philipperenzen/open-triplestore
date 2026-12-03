@@ -3043,7 +3043,7 @@ fn check_graph_read_access(
 
 /// Validate a user-supplied IRI string to prevent SPARQL injection.
 /// Rejects any string containing characters that could break out of an IRI literal.
-fn validate_iri(iri: &str) -> Result<(), AppError> {
+pub(super) fn validate_iri(iri: &str) -> Result<(), AppError> {
     if iri.contains('>')
         || iri.contains('<')
         || iri.contains('"')
@@ -3955,9 +3955,36 @@ enum ScopeGraphs {
     Empty,
 }
 
+/// The graphs a request scoped to the single graph `graph` reads, when that is
+/// more than the graph itself: for the base graph of a model version kept in
+/// sub-graphs, the version's graphs the caller may read, base graph first.
+/// `None` for every other graph, which stands for itself.
+///
+/// A layered version keeps its triples in its sub-graphs; its base graph, the
+/// one the registry and every link names the version by, may hold none. A
+/// reader scoped to that base graph alone finds nothing: an empty resource
+/// page, an empty triple browser and graph view, no facets.
+///
+/// `accessible` is the set of graphs the caller may read, `None` for an admin.
+/// The caller has already checked that `graph` itself may be read.
+fn layered_version_graphs(
+    state: &AppState,
+    graph: &str,
+    accessible: Option<&std::collections::HashSet<String>>,
+) -> Option<Vec<String>> {
+    let graphs = crate::data_models::registry::version_content_graphs(&state.store, graph)?;
+    Some(
+        graphs
+            .into_iter()
+            .filter(|g| accessible.is_none_or(|a| a.contains(g)))
+            .collect(),
+    )
+}
+
 /// Resolve the named-graph set a browse/facets request should run over, applying
 /// the same precedence and ACL rules as `browse_triples`: an explicit single
-/// `graph`, else dataset/org scope (honouring version pins), else all graphs for
+/// `graph` (or, for the base graph of a layered model version, that version's
+/// graphs), else dataset/org scope (honouring version pins), else all graphs for
 /// admins or the accessible set for everyone else.
 fn resolve_scope_graphs(
     state: &AppState,
@@ -3973,7 +4000,9 @@ fn resolve_scope_graphs(
 
     if let Some(graph) = params.graph.as_ref() {
         validate_iri(graph)?;
-        if !is_admin {
+        let cached = if is_admin {
+            None
+        } else {
             let cached = state
                 .auth_db
                 .get_accessible_graph_iris_cached(user_id)
@@ -3983,8 +4012,11 @@ fn resolve_scope_graphs(
             {
                 return Ok(ScopeGraphs::Empty);
             }
-        }
-        return Ok(ScopeGraphs::Set(vec![graph.clone()]));
+            Some(cached)
+        };
+        let graphs = layered_version_graphs(state, graph, cached.as_ref().map(|c| &c.0))
+            .unwrap_or_else(|| vec![graph.clone()]);
+        return Ok(ScopeGraphs::Set(graphs));
     }
 
     if let Some(ds_ids) = scope_dataset_ids(
@@ -4856,8 +4888,14 @@ pub async fn browse_triples(
     } else {
         params.graph.as_ref()
     };
+    // The graphs an exact graph stands for when it is the base graph of a model
+    // version kept in sub-graphs (see `layered_version_graphs`); `None` when the
+    // graph is read as itself.
+    let mut layered_graphs: Option<Vec<String>> = None;
     if let Some(graph) = exact_graph {
-        if !is_admin {
+        let cached_graphs = if is_admin {
+            None
+        } else {
             let cached_graphs = state
                 .auth_db
                 .get_accessible_graph_iris_cached(user_id)
@@ -4870,7 +4908,10 @@ pub async fn browse_triples(
             {
                 return Err(AppError::NotFound("Graph not found".to_string()));
             }
-        }
+            Some(cached_graphs)
+        };
+        layered_graphs =
+            layered_version_graphs(&state, graph, cached_graphs.as_ref().map(|c| &c.0));
     }
 
     let mut filters = Vec::new();
@@ -5036,7 +5077,26 @@ pub async fn browse_triples(
         format!(" {}", filter_clause)
     };
 
-    let (query, count_query): (String, Option<String>) = if let Some(graph) = exact_graph {
+    let (query, count_query): (String, Option<String>) = if let Some(graphs) = layered_graphs {
+        // The version's graphs, as a dataset's graphs are read below. `?g` is the
+        // sub-graph each row comes from, not the base graph that was asked for.
+        let mut values = String::with_capacity(graphs.len() * 40);
+        for iri in &graphs {
+            values.push('<');
+            values.push_str(iri);
+            values.push_str("> ");
+        }
+        (
+            format!(
+                "SELECT ?s ?p ?o ?g WHERE {{ VALUES ?g {{ {v}}} GRAPH ?g {{ {bgp} }}{fc} }} LIMIT {pl} OFFSET {off}",
+                v = values, bgp = bgp, fc = fc, pl = probe_limit, off = offset,
+            ),
+            want_count.then(|| format!(
+                "SELECT (COUNT(*) AS ?count) WHERE {{ SELECT ?s WHERE {{ VALUES ?g {{ {v}}} GRAPH ?g {{ {bgp} }}{fc} }} }}",
+                v = values, bgp = bgp, fc = fc,
+            )),
+        )
+    } else if let Some(graph) = exact_graph {
         (
             format!(
                 "SELECT ?s ?p ?o ?g WHERE {{ GRAPH <{g}> {{ {bgp} }} BIND(<{g}> AS ?g){fc} }} LIMIT {pl} OFFSET {off}",
@@ -5344,8 +5404,16 @@ pub async fn browse_resource(
     // Graphs this request may read. Drives BOTH the SPARQL path (FROM clauses)
     // and the blank-node path (a low-level quad scan — SPARQL cannot address a
     // stored blank node by its label).
-    let mut search_graphs: Vec<String> = if let Some(ref graph) = params.graph {
-        if !is_admin {
+    //
+    // The base graph of a model version kept in sub-graphs stands for the
+    // version's graphs (see `layered_version_graphs`): scoped to the empty base
+    // graph alone, a term of the model came back with no statement, no label
+    // and nothing to follow.
+    let mut layered_graphs: Option<Vec<String>> = None;
+    if let Some(ref graph) = params.graph {
+        let accessible = if is_admin {
+            None
+        } else {
             let cached_graphs = state
                 .auth_db
                 .get_accessible_graph_iris_cached(user_id)
@@ -5353,8 +5421,20 @@ pub async fn browse_resource(
             if !cached_graphs.0.contains(graph.as_str()) {
                 return Err(AppError::NotFound("Graph not found".to_string()));
             }
-        }
-        vec![graph.clone()]
+            Some(cached_graphs)
+        };
+        layered_graphs = layered_version_graphs(&state, graph, accessible.as_ref().map(|c| &c.0));
+    }
+    // The one graph to bind with `GRAPH <…>`, when the request names a graph
+    // that stands for itself.
+    let single_graph: Option<&str> = match layered_graphs {
+        Some(_) => None,
+        None => params.graph.as_deref(),
+    };
+    let mut search_graphs: Vec<String> = if let Some(ref graph) = params.graph {
+        layered_graphs
+            .clone()
+            .unwrap_or_else(|| vec![graph.clone()])
     } else if let Some(ds_ids) = scope_dataset_ids(
         &state,
         params.dataset_id.as_deref(),
@@ -5452,7 +5532,7 @@ pub async fn browse_resource(
         }
     }
 
-    let from_clauses: Option<String> = if params.graph.is_some() {
+    let from_clauses: Option<String> = if single_graph.is_some() {
         None // specific graph injected via GRAPH <…> in the query template below
     } else {
         let mut clauses = String::new();
@@ -5479,7 +5559,7 @@ pub async fn browse_resource(
     const MAX_BNODE_DEPTH: usize = 5;
     let outgoing_query = build_query(&build_resource_closure_query(
         iri,
-        params.graph.as_deref(),
+        single_graph,
         MAX_BNODE_DEPTH,
     ));
 
@@ -5492,7 +5572,7 @@ pub async fn browse_resource(
     // sort was pure waste. LIMIT 501 lets us detect "more than 500" from the row
     // count without a second query.
     const INCOMING_CAP: usize = 500;
-    let incoming_query = build_query(&if let Some(ref graph) = params.graph {
+    let incoming_query = build_query(&if let Some(graph) = single_graph {
         format!(
             "SELECT ?s ?p WHERE {{ GRAPH <{}> {{ ?s ?p <{}> }} }} LIMIT {}",
             graph,

@@ -18,6 +18,7 @@ pub mod openapi;
 mod passkey_tests;
 /// Background reasoning jobs (`?async=true`).
 pub mod reasoning_jobs;
+pub mod resource_context;
 #[cfg(test)]
 mod role_visibility_tests;
 pub mod routes;
@@ -178,8 +179,13 @@ fn build_cors_layer(cors_origins: &str) -> CorsLayer {
             axum::http::header::IF_MATCH,
         ])
         // Expose the revision token so the browser can read it for optimistic
-        // concurrency (If-Match) on draft edits across origins.
-        .expose_headers([axum::http::header::ETAG]);
+        // concurrency (If-Match) on draft edits across origins, and the Bearer
+        // challenge so a page on another origin can tell a rejected token
+        // (renew it) from a refusal a fresh token would not change.
+        .expose_headers([
+            axum::http::header::ETAG,
+            axum::http::header::WWW_AUTHENTICATE,
+        ]);
 
     // `*` ⇒ permissive mirror mode. The literal `*` cannot be paired with
     // `Access-Control-Allow-Credentials: true` (the Fetch spec rejects it), so mirror
@@ -1791,6 +1797,10 @@ pub fn build_router(state: AppState, cors_origins: &str, trusted_cidrs: Vec<IpNe
         .route("/api/browse/triples", get(routes::browse_triples))
         .route("/api/browse/facets", get(routes::browse_facets))
         .route("/api/browse/resource", get(routes::browse_resource))
+        .route(
+            "/api/browse/resource/context",
+            get(resource_context::browse_resource_context),
+        )
         .route("/api/browse/stats", get(routes::browse_stats))
         .route("/api/browse/suggest", get(routes::browse_suggest))
         // endpoint_acl_guard is the inner layer (runs after optional_auth sets the user)
@@ -2879,6 +2889,17 @@ pub async fn run(
             let vocab_data_dir = data_dir.clone();
             tokio::spawn(async move {
                 let _ = seed_handle.await;
+                // 6a. Count what each registry version holds, for the versions
+                //     that were seeded or uploaded before the counts existed.
+                //     Its own background task: it never holds the vocabulary
+                //     search boot back, and a follower, whose registry arrives
+                //     from the leader, leaves it to the leader.
+                if !vocab_state.store.replication().read_only() {
+                    let facet_state = vocab_state.clone();
+                    tokio::task::spawn_blocking(move || {
+                        crate::data_models::facets::backfill(&facet_state);
+                    });
+                }
                 // 6b. Full-text index build. The index is a derived cache that
                 //     can be absent, wiped or restored from a backup out of
                 //     sync with the store, and `AppState` therefore boots

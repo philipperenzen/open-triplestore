@@ -2,10 +2,11 @@
  * Scope helpers for the Triple Browser.
  *
  * The browse scope — the datasets and organisations the user has picked, plus
- * their per-dataset version pins — drives three separate requests (the result
- * page, the exact count and the facet rail). They stay consistent only because
- * they all go through `buildScopeParams()`, which is why it lives here rather
- * than inside the 2 700-line page: the page cannot be mounted in a unit test.
+ * their per-dataset version pins, or the one graph a link drilled down to —
+ * drives three separate requests (the result page, the exact count and the
+ * facet rail). They stay consistent only because they all go through
+ * `buildScopeParams()`, which is why it lives here rather than inside the
+ * 2 700-line page: the page cannot be mounted in a unit test.
  *
  * The same selection is also what the user expects to find again after closing
  * the browser, so the localStorage snapshot lives alongside it.
@@ -41,13 +42,21 @@ export const isPinnedVersion = (v: string | undefined | null): boolean =>
  * the first organisation instead of losing the organisation half of the scope
  * altogether — which is the bug this fixes: mixing datasets with an organisation
  * used to send `dataset_ids` plus an `org_id` that the backend then ignored.
+ *
+ * `graph` is the single-graph drill-down (a `?graph=` link, such as the model
+ * viewer's "View graph"). It is part of the scope like the rest: the page used
+ * to add it to the rows and the count by hand and leave it off the facets, so
+ * the rail listed the terms of everything the caller can read next to the rows
+ * of one graph.
  */
 export function buildScopeParams({
   scopeItems = [] as ScopeItem[],
   datasetIds = [] as string[],
   versions = {} as Record<string, string>,
+  graph = '',
 } = {}): Record<string, string> {
   const params: Record<string, string> = {};
+  if (graph) params.graph = graph;
   const dsIds = scopeItems.filter((s) => s.type === 'dataset').map((s) => s.id);
   const orgIds = scopeItems.filter((s) => s.type === 'org').map((s) => s.id);
 
