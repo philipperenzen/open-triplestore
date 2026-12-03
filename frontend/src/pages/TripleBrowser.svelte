@@ -1149,16 +1149,14 @@
   // rows, the exact count and the facet rail all come through here, which is what
   // keeps "Terms in scope" describing the same triples the table is showing.
   function buildScopeParams() {
-    return scopeParamsFor({ scopeItems, datasetIds: scopedDatasetIds, versions: dsVersions });
+    return scopeParamsFor({ scopeItems, datasetIds: scopedDatasetIds, versions: dsVersions, graph: filterGraph });
   }
 
   // Scope-only params for graph expansion: dataset/org + version pins (+ single-graph
   // drill-down). Deliberately omits the user's content chips and quick-search, so
   // expanding a node reveals ALL of its edges within scope rather than re-narrowing it.
   function buildExpandScopeParams() {
-    const params = buildScopeParams();
-    if (filterGraph) params.graph = filterGraph;
-    return params;
+    return buildScopeParams();
   }
 
   // One value per field (subject/predicate/object/graph/vocabulary), each with its
@@ -1200,7 +1198,6 @@
   function buildFilterParams() {
     const params = {};
     Object.assign(params, buildScopeParams());
-    if (filterGraph) params.graph = filterGraph;
     // Scope-graph selection → exact `graph` filter chips. The backend ORs chips
     // on the same field, so multiple selected graphs narrow the browse to their
     // union; they AND against the user's typed/facet chips. ACL is enforced
@@ -1502,10 +1499,13 @@
     fieldFilters = emptyFieldFilters();
     facetChips = [];
     fieldSuggestions = { subject: [], predicate: [], object: [], graph: [], vocabulary: [] };
+    // The single-graph drill-down is scope, so the facet rail follows it.
+    const leftGraph = !!filterGraph;
     filterGraph = '';
     tableSearch = '';
     scopeGraphs = []; // graph narrowing is part of the active filter set
     refetchResults();
+    if (leftGraph) fetchFacets();
   }
 
   // Dataset IDs implied by a given scope-item array (datasets + org-owned). Mirrors

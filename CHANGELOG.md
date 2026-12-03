@@ -45,6 +45,18 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The model viewer also opens on a term given as `?term=<iri>`: a class is
   selected in the hierarchy, a property opens in the properties tab and a
   shape in the SHACL tab, so another page can link straight to a term.
+- **The resource page says where a resource belongs.** A "Model and data"
+  card names the model that defines a term, the classes an instance is typed
+  with and the model that defines each, the dataset that holds it and the
+  model that dataset declares it conforms to, and, for a class, how many
+  instances it has in which dataset and which datasets conform to its model.
+  Every line is a link: to the model viewer on the version (on the term, with
+  `?term=`), to the dataset, to the class. The card is answered by the new
+  `GET /api/browse/resource/context?iri=…[&graph=…]`, which reads only graphs
+  the caller may read, so a model, a dataset or an instance count behind a
+  graph the caller cannot read is left out. A model held in several versions
+  is named once, by the version the page is scoped to, else its latest
+  published one.
 - **A purge can attribute an erased account's history to "Deleted user"
   (`OTS_PURGE_ATTRIBUTION`).** The commit trail and `full` statement
   provenance name the account behind each write
@@ -218,6 +230,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   200 KB of a large revision with a "Show everything" button, the target class
   chips stop at 24, and an opened graph in the add-shapes catalog lists 200
   shapes at a time. Graphs of up to 100 shapes look and behave as before.
+- **A model kept in several graphs is no longer empty when opened from the
+  model viewer.** The viewer's "Open" and "View graph" links scope the
+  resource page and the triple browser to the version's base graph. A version
+  stored as several graphs keeps its triples in its sub-graphs, so for such a
+  model the resource page of a term showed no statement, no label and nothing
+  to follow, and the triple browser, its graph view and its facets showed
+  nothing at all. Asked for the base graph of a version that lists sub-graphs,
+  `GET /api/browse/resource`, `/api/browse/triples` and `/api/browse/facets`
+  now read the version's graphs (those the caller may read); rows carry the
+  sub-graph they come from. Any other graph is read as itself, as before.
+  The triple browser also sends the graph a link opened it on with its facets
+  request: "Terms in scope" used to list the terms of everything the caller
+  can read next to the rows of that one graph.
 - **An OWL model uploaded without a `kind` is registered as a data model.**
   Kind detection weighed a graph's classes against its properties plus its
   SKOS statements, and counted every `skos:` predicate on any subject

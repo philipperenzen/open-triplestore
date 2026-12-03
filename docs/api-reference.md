@@ -64,6 +64,7 @@ Three facts worth knowing before an instance is exposed:
 | `GET` | `/api/browse/triples` | **none** | Browse rows, filtered by the caller's visibility and graph permissions. |
 | `GET` | `/api/browse/facets` | **none** | Facet counts over the same scope. |
 | `GET` | `/api/browse/resource` | **none** | One resource's triples, in scope. |
+| `GET` | `/api/browse/resource/context` | **none** | Where a resource belongs: the models that define it, the classes it is an instance of with their models, the datasets holding it and the model each conforms to, and where a class's instances are. Only from graphs the caller may read. |
 | `GET` | `/api/browse/stats` | **none** | Counts over the scope. |
 | `GET` | `/api/browse/suggest` | **none** | Type-ahead over the terms in scope. |
 | `GET` | `/api/datasets` | **none** | The datasets the caller may read; anonymously, the public ones. |
@@ -436,6 +437,18 @@ visibility and graph permissions, whether it was named directly or reached
 through an organisation, so widening the scope never widens what a caller can
 read. `versions` pins still apply per dataset, however that dataset entered the
 scope.
+
+### `graph` and a model version kept in several graphs
+
+`graph` scopes all three endpoints to one named graph and takes precedence over
+the dataset and organisation parameters. One graph stands for more than itself:
+the **base graph of a model version that lists sub-graphs**. Such a version
+keeps its triples in its sub-graphs, and its base graph, the one the registry
+names the version by, may hold none. Scoped to that base graph, the three
+endpoints read the version's graphs (those the caller may read), so a link to a
+model version shows the model. Rows carry the sub-graph they come from in
+`graph`. Any other graph, a sub-graph or the base graph of a single-graph
+version included, is read as itself.
 
 ## Change log — `/api/admin/changes`
 
