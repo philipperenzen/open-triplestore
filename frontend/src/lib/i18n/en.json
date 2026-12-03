@@ -1883,7 +1883,11 @@
       "insert": "insert",
       "sourceOnly": "source only",
       "noConstraintsMatch": "No constraints match “{query}”.",
-      "aiAssistantTitle": "AI assistant — draft, explain, improve"
+      "aiAssistantTitle": "AI assistant — draft, explain, improve",
+      "largeSourceNotice": "This document is {size}. The source editor keeps a full copy of it and takes a while to highlight it, so it does not open by itself. The builder edits the same shapes.",
+      "openSourceAnyway": "Open source anyway",
+      "backToBuilder": "Back to the builder",
+      "largeSourceLite": "Large document ({size}): completion, folding and line wrapping are off so typing stays responsive."
     },
     "adminSecurity": {
       "heading": "Security & Access Control",
@@ -2749,7 +2753,9 @@
       "noRevisions": "No revisions yet.",
       "noNote": "(no note)",
       "previewButton": "Preview",
-      "restoreButton": "Restore"
+      "restoreButton": "Restore",
+      "previewTruncated": "Showing the first {shown} of {total}.",
+      "previewShowAll": "Show everything"
     },
     "shapeLibrary": {
       "ownerYou": "You",
@@ -4000,7 +4006,48 @@
       "shaclTarget": "SHACL target",
       "yes": "yes",
       "no": "no",
-      "hasAxioms": "Has axioms"
+      "hasAxioms": "Has axioms",
+      "selectClass": "Select class {cls}",
+      "openInProperties": "Show in the properties tab",
+      "openInShacl": "Show in the SHACL tab",
+      "attributes": "Attributes",
+      "relations": "Relations",
+      "outgoing": "Outgoing",
+      "incoming": "Incoming",
+      "colAttribute": "Attribute",
+      "colRelation": "Relation",
+      "colType": "Type",
+      "colTarget": "Target class",
+      "colSourceClass": "From class",
+      "colCardinality": "Cardinality",
+      "colSource": "Stated by",
+      "colPath": "Path",
+      "inheritedFrom": "Inherited from {cls} ({count})",
+      "inheritedBadge": "inherited from {cls}",
+      "badgeDeclared": "declared",
+      "badgeDeclaredTitle": "Stated by rdfs:domain or rdfs:range",
+      "badgeUnion": "union",
+      "badgeUnionTitle": "The domain is an owl:unionOf that includes this class",
+      "badgeShape": "shape",
+      "functional": "functional",
+      "functionalTitle": "owl:FunctionalProperty: at most one value",
+      "inValues": "{count} allowed values",
+      "anyClass": "any class",
+      "shapes": "Constraints from shapes",
+      "shapeImplicit": "implicit target (the shape is the class)",
+      "shapeTargets": "targets {cls}",
+      "shapePropertyCount": "{count} property shapes",
+      "pathConstraints": "Property paths",
+      "instancesInModel": "In this model",
+      "instancesInData": "In data you can access",
+      "directCount": "{count} direct",
+      "includeSubclasses": "include subclasses ({count})",
+      "noInstancesModel": "No instances in this model.",
+      "noInstancesData": "No instances in data you can access.",
+      "showMore": "Show more ({count} left)",
+      "loadingInstances": "Looking up instances…",
+      "instancesError": "Could not load instances.",
+      "showingOf": "Showing {shown} of {total}"
     },
     "commitHistory": {
       "commitsCount": "Commits ({count})",
@@ -4023,6 +4070,16 @@
       "kindEntailment": "Entailment rules",
       "kindInstances": "Instance data",
       "kindMixed": "Mixed content"
+    },
+    "facetChips": {
+      "label": "What this holds",
+      "classes": "{count, plural, one {# class} other {# classes}}",
+      "properties": "{count, plural, one {# property} other {# properties}}",
+      "concepts": "{count, plural, one {# concept} other {# concepts}}",
+      "individuals": "{count, plural, one {# individual} other {# individuals}}",
+      "shapes": "{count, plural, one {# shape} other {# shapes}}",
+      "rules": "{count, plural, one {# rule} other {# rules}}",
+      "tooLarge": "Too large to count"
     },
     "contentKindWarning": {
       "noStatus": "no status",
@@ -4465,6 +4522,7 @@
       "noPropertiesMatch": "No properties match "
     },
     "ontologyModelViewer": {
+      "implicitTarget": "implicit target",
       "loadError": "Failed to load the model",
       "tabClasses": "Classes",
       "tabProperties": "Properties",
@@ -4587,7 +4645,8 @@
       "addedWithVersion": "Added {count} {count, plural, one {shape} other {shapes}} (v{version})",
       "added": "Added {count} {count, plural, one {shape} other {shapes}}",
       "created": "Created \"{name}\" with {count} {count, plural, one {shape} other {shapes}}",
-      "registered": "Registered \"{name}\""
+      "registered": "Registered \"{name}\"",
+      "showMoreShapes": "Show {count} more ({remaining} left)"
     },
     "shapeBuilder": {
       "nodeKind": {
@@ -4726,7 +4785,15 @@
       "chipSeverity": "severity",
       "valueGroupLabel": "value",
       "cardinalityGroupLabel": "cardinality",
-      "unsavedChanges": "Unsaved changes"
+      "unsavedChanges": "Unsaved changes",
+      "parsingLarge": "Reading {size} of shapes…",
+      "filterPlaceholder": "Filter shapes by name, IRI, target or property path",
+      "clearFilter": "Clear filter",
+      "shapesShown": "{shown} of {total} shapes",
+      "shapesShownFiltered": "{shown} of {matched} matching shapes ({total} in total)",
+      "noShapesMatch": "No shapes match “{query}”.",
+      "showMoreShapes": "Show {count} more ({remaining} left)",
+      "showAllProperties": "Show all {count} properties"
     },
     "skosPanel": {
       "emptyNoConcepts": "No SKOS concepts or schemes found.",
@@ -5476,6 +5543,23 @@
       "viewN": "Show patch {n}",
       "downloadN": "Download patch {n}",
       "loadMore": "Load more"
+    },
+    "resourceContext": {
+      "title": "Model and data",
+      "definedIn": "Defined in",
+      "instanceOf": "Instance of",
+      "classDefinedIn": "defined in",
+      "classNotInAModel": "not defined in a model you can read",
+      "inDataset": "In dataset",
+      "conformsTo": "conforms to",
+      "noModelDeclared": "declares no model it conforms to",
+      "instances": "Instances",
+      "instancesIn": "in",
+      "instancesElsewhere": "in graphs outside any dataset or model",
+      "showInstances": "Show what is typed with this",
+      "conformingDatasets": "Datasets conforming to this model",
+      "conformsToVersion": "version {version}",
+      "otherVersions": "also in {count, plural, one {# other version} other {# other versions}}"
     }
   },
   "viewer": {

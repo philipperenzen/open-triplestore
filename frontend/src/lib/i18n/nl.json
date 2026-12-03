@@ -1883,7 +1883,11 @@
       "insert": "invoegen",
       "sourceOnly": "alleen broncode",
       "noConstraintsMatch": "Geen constraints komen overeen met “{query}”.",
-      "aiAssistantTitle": "AI-assistent — opstellen, uitleggen, verbeteren"
+      "aiAssistantTitle": "AI-assistent — opstellen, uitleggen, verbeteren",
+      "largeSourceNotice": "Dit document is {size}. De broncode-editor houdt er een volledige kopie van bij en heeft even nodig om het te kleuren, dus hij opent niet vanzelf. De builder bewerkt dezelfde shapes.",
+      "openSourceAnyway": "Broncode toch openen",
+      "backToBuilder": "Terug naar de builder",
+      "largeSourceLite": "Groot document ({size}): aanvullen, invouwen en regelafbreking staan uit zodat typen vlot blijft."
     },
     "adminSecurity": {
       "heading": "Beveiliging en toegangsbeheer",
@@ -2749,7 +2753,9 @@
       "noRevisions": "Nog geen revisies.",
       "noNote": "(geen notitie)",
       "previewButton": "Voorbeeld",
-      "restoreButton": "Herstellen"
+      "restoreButton": "Herstellen",
+      "previewTruncated": "De eerste {shown} van {total} wordt getoond.",
+      "previewShowAll": "Alles tonen"
     },
     "shapeLibrary": {
       "ownerYou": "U",
@@ -4000,7 +4006,48 @@
       "shaclTarget": "SHACL-doel",
       "yes": "ja",
       "no": "nee",
-      "hasAxioms": "Heeft axioma's"
+      "hasAxioms": "Heeft axioma's",
+      "selectClass": "Klasse {cls} selecteren",
+      "openInProperties": "Tonen in het tabblad eigenschappen",
+      "openInShacl": "Tonen in het tabblad SHACL",
+      "attributes": "Attributen",
+      "relations": "Relaties",
+      "outgoing": "Uitgaand",
+      "incoming": "Inkomend",
+      "colAttribute": "Attribuut",
+      "colRelation": "Relatie",
+      "colType": "Type",
+      "colTarget": "Doelklasse",
+      "colSourceClass": "Vanuit klasse",
+      "colCardinality": "Kardinaliteit",
+      "colSource": "Vastgelegd door",
+      "colPath": "Pad",
+      "inheritedFrom": "Overgeërfd van {cls} ({count})",
+      "inheritedBadge": "overgeërfd van {cls}",
+      "badgeDeclared": "gedeclareerd",
+      "badgeDeclaredTitle": "Vastgelegd met rdfs:domain of rdfs:range",
+      "badgeUnion": "unie",
+      "badgeUnionTitle": "Het domein is een owl:unionOf waar deze klasse in zit",
+      "badgeShape": "shape",
+      "functional": "functioneel",
+      "functionalTitle": "owl:FunctionalProperty: hoogstens één waarde",
+      "inValues": "{count} toegestane waarden",
+      "anyClass": "elke klasse",
+      "shapes": "Beperkingen uit shapes",
+      "shapeImplicit": "impliciet doel (de shape is de klasse)",
+      "shapeTargets": "doel {cls}",
+      "shapePropertyCount": "{count} property shapes",
+      "pathConstraints": "Eigenschapspaden",
+      "instancesInModel": "In dit model",
+      "instancesInData": "In data waartoe je toegang hebt",
+      "directCount": "{count} direct",
+      "includeSubclasses": "inclusief subklassen ({count})",
+      "noInstancesModel": "Geen instanties in dit model.",
+      "noInstancesData": "Geen instanties in data waartoe je toegang hebt.",
+      "showMore": "Meer tonen (nog {count})",
+      "loadingInstances": "Instanties opzoeken…",
+      "instancesError": "Instanties konden niet worden geladen.",
+      "showingOf": "{shown} van {total} getoond"
     },
     "commitHistory": {
       "commitsCount": "Commits ({count})",
@@ -4023,6 +4070,16 @@
       "kindEntailment": "Afleidingsregels",
       "kindInstances": "Instantiegegevens",
       "kindMixed": "Gemengde inhoud"
+    },
+    "facetChips": {
+      "label": "Wat dit bevat",
+      "classes": "{count, plural, one {# klasse} other {# klassen}}",
+      "properties": "{count, plural, one {# eigenschap} other {# eigenschappen}}",
+      "concepts": "{count, plural, one {# concept} other {# concepten}}",
+      "individuals": "{count, plural, one {# individu} other {# individuen}}",
+      "shapes": "{count, plural, one {# shape} other {# shapes}}",
+      "rules": "{count, plural, one {# regel} other {# regels}}",
+      "tooLarge": "Te groot om te tellen"
     },
     "contentKindWarning": {
       "noStatus": "geen status",
@@ -4465,6 +4522,7 @@
       "noPropertiesMatch": "Geen properties komen overeen met "
     },
     "ontologyModelViewer": {
+      "implicitTarget": "impliciet doel",
       "loadError": "Laden van het model is mislukt",
       "tabClasses": "Klassen",
       "tabProperties": "Eigenschappen",
@@ -4587,7 +4645,8 @@
       "addedWithVersion": "{count} {count, plural, one {shape} other {shapes}} toegevoegd (v{version})",
       "added": "{count} {count, plural, one {shape} other {shapes}} toegevoegd",
       "created": "\"{name}\" aangemaakt met {count} {count, plural, one {shape} other {shapes}}",
-      "registered": "\"{name}\" geregistreerd"
+      "registered": "\"{name}\" geregistreerd",
+      "showMoreShapes": "Toon {count} meer (nog {remaining})"
     },
     "shapeBuilder": {
       "nodeKind": {
@@ -4726,7 +4785,15 @@
       "chipSeverity": "ernst",
       "valueGroupLabel": "waarde",
       "cardinalityGroupLabel": "kardinaliteit",
-      "unsavedChanges": "Niet-opgeslagen wijzigingen"
+      "unsavedChanges": "Niet-opgeslagen wijzigingen",
+      "parsingLarge": "{size} aan shapes inlezen…",
+      "filterPlaceholder": "Filter shapes op naam, IRI, doel of eigenschapspad",
+      "clearFilter": "Filter wissen",
+      "shapesShown": "{shown} van {total} shapes",
+      "shapesShownFiltered": "{shown} van {matched} gevonden shapes ({total} in totaal)",
+      "noShapesMatch": "Geen shapes gevonden voor “{query}”.",
+      "showMoreShapes": "Toon {count} meer (nog {remaining})",
+      "showAllProperties": "Toon alle {count} properties"
     },
     "skosPanel": {
       "emptyNoConcepts": "Geen SKOS-concepten of -schema's gevonden.",
@@ -5476,6 +5543,23 @@
       "viewN": "Patch {n} tonen",
       "downloadN": "Patch {n} downloaden",
       "loadMore": "Meer laden"
+    },
+    "resourceContext": {
+      "title": "Model en data",
+      "definedIn": "Gedefinieerd in",
+      "instanceOf": "Instantie van",
+      "classDefinedIn": "gedefinieerd in",
+      "classNotInAModel": "niet gedefinieerd in een model dat u kunt lezen",
+      "inDataset": "In dataset",
+      "conformsTo": "conformeert aan",
+      "noModelDeclared": "verklaart geen model waaraan hij conformeert",
+      "instances": "Instanties",
+      "instancesIn": "in",
+      "instancesElsewhere": "in grafen buiten een dataset of model",
+      "showInstances": "Toon wat hiermee getypeerd is",
+      "conformingDatasets": "Datasets die aan dit model conformeren",
+      "conformsToVersion": "versie {version}",
+      "otherVersions": "ook in {count, plural, one {# andere versie} other {# andere versies}}"
     }
   },
   "viewer": {

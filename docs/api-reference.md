@@ -16,6 +16,10 @@ what the router demands before a handler runs. Three levels cover the whole API.
   hold, and the metadata that names them. A **none** endpoint is not a hole in
   access control — the handler scopes its answer to what is public, so an
   anonymous caller reaches nothing private through one.
+  A token that is sent along and that the store does not honour (expired,
+  revoked) gets `401` with `WWW-Authenticate: Bearer error="invalid_token"`,
+  not the public answer: see
+  [When a credential is rejected](auth.md#when-a-credential-is-rejected).
 - **token** — any valid session or API token, sent as
   `Authorization: Bearer <token>` (mint one in **Settings → API Tokens**).
   Without one the answer is `401`. A token buys the caller *its own* access, not
@@ -60,6 +64,7 @@ Three facts worth knowing before an instance is exposed:
 | `GET` | `/api/browse/triples` | **none** | Browse rows, filtered by the caller's visibility and graph permissions. |
 | `GET` | `/api/browse/facets` | **none** | Facet counts over the same scope. |
 | `GET` | `/api/browse/resource` | **none** | One resource's triples, in scope. |
+| `GET` | `/api/browse/resource/context` | **none** | Where a resource belongs: the models that define it, the classes it is an instance of with their models, the datasets holding it and the model each conforms to, and where a class's instances are. Only from graphs the caller may read. |
 | `GET` | `/api/browse/stats` | **none** | Counts over the scope. |
 | `GET` | `/api/browse/suggest` | **none** | Type-ahead over the terms in scope. |
 | `GET` | `/api/datasets` | **none** | The datasets the caller may read; anonymously, the public ones. |
@@ -81,7 +86,7 @@ Three facts worth knowing before an instance is exposed:
 | `PUT` | `/api/datasets/{dataset_id}/prefixes` | **token** | Replace the prefix table (writers only); `PUT` / `DELETE …/prefixes/{label}` change one entry. |
 | `GET` | `/api/datasets/{dataset_id}/log` | **none** | A public dataset's RDF Patch log; `…/log/init`, `…/log/current` and `…/log/patch/{version-or-id}` serve its version 0 and patches. Entries that change a graph the caller may not read are withheld; an entry's `author` is `null` outside `OTS_ACTOR_VISIBILITY`'s audience. |
 | `POST` | `/api/datasets/{dataset_id}/log` | **token** | Append a patch to the log (writers only): `H prev` must name the latest entry (`409` otherwise). |
-| `GET` | `/api/models` | **none** | The model-registry entries the caller may see; anonymously, the public ones. An entry's `created_by`, like the authors on its `…/versions`, `…/branches`, `…/commits` and `…/collaborators`, is `null` or absent outside `OTS_ACTOR_VISIBILITY`'s audience (default: accounts that may write the entry); see [models.md](models.md#who-sees-the-authors). |
+| `GET` | `/api/models` | **none** | The model-registry entries the caller may see; anonymously, the public ones. An entry's `created_by`, like the authors on its `…/versions`, `…/branches`, `…/commits` and `…/collaborators`, is `null` or absent outside `OTS_ACTOR_VISIBILITY`'s audience (default: accounts that may write the entry); see [models.md](models.md#who-sees-the-authors). Each entry carries `facets`, the counts of what its latest version holds ([models.md](models.md#what-an-entry-holds)). |
 | `GET` | `/api/models/{id}/versions/{ver}/data` | **none** | A published version's graphs as RDF, to whoever may see the entry: a public model anonymously, a private one to its owner, the owner organisation's members and admins (`404` to everyone else, so the entry cannot be discovered). |
 | `DELETE` | `/api/models/{id}/versions/{ver}` | **token** | Delete one version, its graphs and its registry record: admins, and publishers who may write the entry (`403` otherwise). `409` for a published version without `?force=true`, and while datasets depend on it whatever `force` says; see [models.md](models.md#deleting-a-version). |
 | `PATCH` | `/api/models/{id}/versions/{ver}/data` | **token** | Add and remove statements in a draft version, blank nodes included; whoever may write the entry (its owner, an admin of the owning organisation, an admin), `401` otherwise. See [Editing a model draft](#editing-a-model-draft). |
@@ -432,6 +437,18 @@ visibility and graph permissions, whether it was named directly or reached
 through an organisation, so widening the scope never widens what a caller can
 read. `versions` pins still apply per dataset, however that dataset entered the
 scope.
+
+### `graph` and a model version kept in several graphs
+
+`graph` scopes all three endpoints to one named graph and takes precedence over
+the dataset and organisation parameters. One graph stands for more than itself:
+the **base graph of a model version that lists sub-graphs**. Such a version
+keeps its triples in its sub-graphs, and its base graph, the one the registry
+names the version by, may hold none. Scoped to that base graph, the three
+endpoints read the version's graphs (those the caller may read), so a link to a
+model version shows the model. Rows carry the sub-graph they come from in
+`graph`. Any other graph, a sub-graph or the base graph of a single-graph
+version included, is read as itself.
 
 ## Change log — `/api/admin/changes`
 

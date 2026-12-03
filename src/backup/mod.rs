@@ -87,6 +87,10 @@ pub fn init_backup_encryption(key_path: &Path) -> anyhow::Result<Option<PathBuf>
         }
         let key_content = fs::read_to_string(key_path)
             .with_context(|| format!("read existing age recipient key {}", key_path.display()))?;
+        // age 0.13 marks classic X25519 recipients deprecated in favour of post-quantum
+        // ones. The key file holds what `age-keygen` writes (an `age1…` line), and backups
+        // already taken are encrypted to it, so it has to keep working.
+        #[allow(deprecated)]
         key_content
             .trim()
             .parse::<age::x25519::Recipient>()
@@ -357,6 +361,9 @@ impl BackupManager {
             })?;
             let pubkey_str = fs::read_to_string(key_path)
                 .with_context(|| format!("read age recipient key {}", key_path.display()))?;
+            // Deprecated since age 0.13 (see `init_backup_encryption`): kept for the
+            // operator's existing X25519 recipient.
+            #[allow(deprecated)]
             let recipient: age::x25519::Recipient = pubkey_str
                 .trim()
                 .parse()
@@ -1382,6 +1389,7 @@ mod tests {
         use age::secrecy::ExposeSecret;
 
         // The operator's keypair: identity kept, recipient handed to the server.
+        #[allow(deprecated)] // a classic X25519 keypair, as `age-keygen` writes
         let identity = age::x25519::Identity::generate();
         let identity_path = dir.path().join("identity.txt");
         fs::write(
@@ -1775,6 +1783,7 @@ mod tests {
         use age::secrecy::ExposeSecret;
 
         let dir = tempfile::tempdir().unwrap();
+        #[allow(deprecated)] // a classic X25519 keypair, as `age-keygen` writes
         let identity = age::x25519::Identity::generate();
         let identity_path = dir.path().join("identity.txt");
         fs::write(
@@ -1868,6 +1877,7 @@ mod tests {
         let audit = Arc::new(AuditLogger::new(auth_db.pool()));
 
         // The key file holds the public half, exactly as init_backup_encryption writes it.
+        #[allow(deprecated)] // a classic X25519 keypair, as `age-keygen` writes
         let identity = age::x25519::Identity::generate();
         let key_path = dir.path().join("backup-recipient.txt");
         fs::write(&key_path, identity.to_public().to_string()).unwrap();

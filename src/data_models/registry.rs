@@ -860,6 +860,115 @@ pub fn set_sub_graph_status(
     Ok(())
 }
 
+/// List `graph_iri` among the sub-graphs of an existing version record. A
+/// graph the record already lists stays listed once, so a repeat is a no-op.
+/// The graph's content is not touched.
+pub fn add_version_sub_graph(
+    store: &TripleStore,
+    base_url: &str,
+    data_model_id: &str,
+    version: &str,
+    graph_iri: &str,
+) -> Result<(), crate::store::engine::StoreError> {
+    use crate::store::engine::StoreError;
+    NamedNode::new(graph_iri)
+        .map_err(|e| StoreError::Parse(format!("invalid graph IRI {graph_iri}: {e}")))?;
+    let ver_iri = version_record_iri(base_url, data_model_id, version);
+    let q = format!(
+        r#"
+        PREFIX ver: <{VER}>
+        INSERT DATA {{
+          GRAPH <{REGISTRY_GRAPH}> {{ <{ver_iri}> ver:subGraph <{graph_iri}> }}
+        }}
+        "#
+    );
+    store.update(&q)
+}
+
+/// Record the content facets of a version (replacing any earlier record), as
+/// one JSON value on the version record. See [`super::facets`].
+pub fn set_version_facets(
+    store: &TripleStore,
+    version_iri: &str,
+    facets: &super::facets::ContentFacets,
+) -> Result<(), crate::store::engine::StoreError> {
+    use crate::store::engine::StoreError;
+    NamedNode::new(version_iri)
+        .map_err(|e| StoreError::Parse(format!("invalid registry IRI {version_iri}: {e}")))?;
+    let json = serde_json::to_string(facets)
+        .map_err(|e| StoreError::Parse(format!("facets JSON: {e}")))?;
+    let q = format!(
+        r#"
+        PREFIX ver: <{VER}>
+        DELETE {{ GRAPH <{REGISTRY_GRAPH}> {{ <{version_iri}> ver:facets ?f }} }}
+        INSERT {{ GRAPH <{REGISTRY_GRAPH}> {{ <{version_iri}> ver:facets "{json}" }} }}
+        WHERE {{ OPTIONAL {{ GRAPH <{REGISTRY_GRAPH}> {{ <{version_iri}> ver:facets ?f }} }} }}
+        "#,
+        json = crate::store::escape_sparql_literal(&json),
+    );
+    store.update(&q)
+}
+
+/// The content facets recorded for a version, if any.
+pub fn get_version_facets(
+    store: &TripleStore,
+    version_iri: &str,
+) -> Option<super::facets::ContentFacets> {
+    NamedNode::new(version_iri).ok()?;
+    let q = format!(
+        r#"
+        PREFIX ver: <{VER}>
+        SELECT ?f WHERE {{ GRAPH <{REGISTRY_GRAPH}> {{ <{version_iri}> ver:facets ?f }} }}
+        LIMIT 1
+        "#
+    );
+    if let Ok(QueryResults::Solutions(solutions)) = store.query(&q) {
+        if let Some(row) = solutions.flatten().next() {
+            let vals: Vec<Option<Term>> = row.values().to_vec();
+            return var_str(&vals, 0).and_then(|j| serde_json::from_str(&j).ok());
+        }
+    }
+    None
+}
+
+/// The facets of every entry's latest published version (its latest draft when
+/// none is published), keyed by model id: one query for the whole list view.
+/// What is stored is served as it is; the list does not check it against the
+/// content.
+pub fn latest_facets(
+    store: &TripleStore,
+) -> std::collections::HashMap<String, super::facets::ContentFacets> {
+    let q = format!(
+        r#"
+        PREFIX ver: <{VER}>
+        SELECT ?m ?f WHERE {{ GRAPH <{REGISTRY_GRAPH}> {{
+          ?m a ver:DataModel .
+          OPTIONAL {{ ?m ver:latestPublished ?p }}
+          OPTIONAL {{ ?m ver:latestDraft ?d }}
+          BIND(COALESCE(?p, ?d) AS ?v)
+          ?v ver:facets ?f .
+        }} }}
+        "#
+    );
+    let mut out = std::collections::HashMap::new();
+    if let Ok(QueryResults::Solutions(solutions)) = store.query(&q) {
+        for row in solutions.flatten() {
+            let vals: Vec<Option<Term>> = row.values().to_vec();
+            let (Some(m), Some(json)) = (var_str(&vals, 0), var_str(&vals, 1)) else {
+                continue;
+            };
+            let id = m.rsplit('/').next().unwrap_or(&m).to_string();
+            if out.contains_key(&id) {
+                continue;
+            }
+            if let Ok(f) = serde_json::from_str(&json) {
+                out.insert(id, f);
+            }
+        }
+    }
+    out
+}
+
 /// Get a single version record.
 pub fn get_version(
     store: &TripleStore,
@@ -1981,6 +2090,126 @@ pub fn graph_held_by_version_checked(store: &TripleStore, graph_iri: &str) -> Op
         Ok(QueryResults::Boolean(held)) => Some(held),
         _ => None,
     }
+}
+
+/// The graphs holding the content of the version whose base graph is
+/// `graph_iri`, base graph first: `Some` only when that version lists
+/// sub-graphs other than the base graph itself.
+///
+/// A version stored as several graphs keeps its triples in its sub-graphs; the
+/// base graph, the one the registry and every link names the version by, may
+/// hold none. A reader handed the base graph has to read these instead.
+/// `None` for any other graph (a sub-graph, a dataset graph, an unknown IRI)
+/// and when the registry query fails: the caller then reads the graph it was
+/// given, as before.
+pub fn version_content_graphs(store: &TripleStore, graph_iri: &str) -> Option<Vec<String>> {
+    NamedNode::new(graph_iri).ok()?;
+    let q = format!(
+        r#"
+        PREFIX ver: <{VER}>
+        SELECT DISTINCT ?g WHERE {{ GRAPH <{REGISTRY_GRAPH}> {{
+          ?v ver:graphIri <{graph_iri}> ; ver:subGraph ?g .
+        }} }}
+        "#
+    );
+    let QueryResults::Solutions(solutions) = store.query(&q).ok()? else {
+        return None;
+    };
+    let mut subs = Vec::new();
+    for row in solutions {
+        let vals: Vec<Option<Term>> = row.ok()?.values().to_vec();
+        if let Some(g) = var_str(&vals, 0) {
+            if g != graph_iri {
+                subs.push(g);
+            }
+        }
+    }
+    if subs.is_empty() {
+        return None;
+    }
+    subs.sort();
+    Some(super::content_digest::version_graphs(graph_iri, &subs))
+}
+
+/// A version of a registry entry, as the place a graph belongs to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GraphVersion {
+    /// The graph asked about: the version's base graph or one of its sub-graphs.
+    pub graph: String,
+    pub model_id: String,
+    pub title: String,
+    pub kind: Option<String>,
+    pub version: String,
+    pub status: String,
+    /// Whether this is the entry's latest published version.
+    pub latest_published: bool,
+}
+
+/// The versions that name any of `graphs` as their base graph or a sub-graph:
+/// one registry query for the whole list. Graph names that are not valid IRIs
+/// are left out. `None` when the registry query fails.
+pub fn versions_of_graphs(store: &TripleStore, graphs: &[String]) -> Option<Vec<GraphVersion>> {
+    let values: Vec<String> = graphs
+        .iter()
+        .filter(|g| NamedNode::new(g.as_str()).is_ok())
+        .map(|g| format!("<{g}>"))
+        .collect();
+    if values.is_empty() {
+        return Some(Vec::new());
+    }
+    let q = format!(
+        r#"
+        PREFIX ver: <{VER}>
+        PREFIX dct: <{DCT}>
+        PREFIX owl: <{OWL}>
+        SELECT ?g ?m ?title ?kind ?semver ?status ?v ?latest WHERE {{ GRAPH <{REGISTRY_GRAPH}> {{
+          VALUES ?g {{ {values} }}
+          {{ ?v ver:graphIri ?g }} UNION {{ ?v ver:subGraph ?g }}
+          ?v ver:dataModel ?m ; owl:versionInfo ?semver ; ver:status ?status .
+          ?m dct:title ?title .
+          OPTIONAL {{ ?m ver:kind ?kind }}
+          OPTIONAL {{ ?m ver:latestPublished ?latest }}
+        }} }}
+        "#,
+        values = values.join(" "),
+    );
+    let QueryResults::Solutions(solutions) = store.query(&q).ok()? else {
+        return None;
+    };
+    let mut out: Vec<GraphVersion> = Vec::new();
+    for row in solutions {
+        let vals: Vec<Option<Term>> = row.ok()?.values().to_vec();
+        let (Some(graph), Some(model), Some(title), Some(version), Some(status)) = (
+            var_str(&vals, 0),
+            var_str(&vals, 1),
+            var_str(&vals, 2),
+            var_str(&vals, 4),
+            var_str(&vals, 5),
+        ) else {
+            continue;
+        };
+        let model_id = model.rsplit('/').next().unwrap_or(&model).to_string();
+        let latest_published = match (var_str(&vals, 6), var_str(&vals, 7)) {
+            (Some(v), Some(latest)) => v == latest,
+            _ => false,
+        };
+        let entry = GraphVersion {
+            graph,
+            model_id,
+            title,
+            kind: var_str(&vals, 3),
+            version,
+            status,
+            latest_published,
+        };
+        // A title in two languages fans the rows out; one per graph and version.
+        if !out.iter().any(|e| {
+            e.graph == entry.graph && e.model_id == entry.model_id && e.version == entry.version
+        }) {
+            out.push(entry);
+        }
+    }
+    Some(out)
 }
 
 /// The id of a registry entry holding `graph_iri`: the entry a version graph
