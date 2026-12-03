@@ -298,6 +298,32 @@ snake_case keys (`focus_node`, `source_shape`, `source_constraint`,
 that declares [result annotations](#result-annotations-shresultannotation-shacl-af-4)
 also has an `annotations` list; no other result has the key.
 
+A run validates the dataset's shapes graphs a **unit** at a time: each by
+itself, a [requirement profile](#requirement-profiles) together with its base.
+Every result names the shapes graph that states its constraint
+(`shapes_graph`), the report lists its units (`units`) and `metrics` counts
+the focus nodes the run selected (`focus_nodes`):
+
+```json
+"units": [
+  { "shapes_graph": "urn:dataset:my-dataset:shapes",
+    "shapes_graphs": ["urn:dataset:my-dataset:shapes"],
+    "role": "base", "focus_nodes": 12, "results_count": 1,
+    "conforms": false, "outcome": "does_not_conform" }
+]
+```
+
+`outcome` is `conforms`, `does_not_conform`, `nothing_checked` or `withheld`.
+A unit whose shapes selected no focus node has no result, so its `conforms`
+is `true` as it always was, but its `outcome` is `nothing_checked` with a
+`note` ("no target matched"): nothing was validated, which is not the same as
+data that conforms. A stored run in which no unit checked a node carries
+`nothing_checked: true` in the run history
+(`GET /api/datasets/{id}/validation/history`,
+`POST /api/shacl/validation/latest`), and the dataset page and the Validation
+page show it as "Nothing was checked". These fields are additions:
+`conforms`, `results` and `results_count` are what they were.
+
 The report RDF the run writes (below) is the W3C form: typed `sh:focusNode`
 and `sh:value` terms (datatype and language kept), `sh:resultPath` as a SHACL
 path structure (`[ sh:inversePath ex:p ]`, RDF lists for sequences),
@@ -377,6 +403,142 @@ graph and cleared when it does not.
 
 ---
 
+## Requirement profiles
+
+A **requirement profile** is a small shapes graph on top of a base shapes
+graph. It says, for one purpose (a report, a process, a data delivery), which
+properties of which classes are required. It restates node shapes of the base
+by the same IRI and gives them property shapes with a path and a cardinality:
+
+```turtle
+# Base shapes graph <http://example.org/shapes/base>
+shape:Bridge a sh:NodeShape ; sh:targetClass ex:Bridge ;
+    sh:property [ sh:path ex:name ; sh:datatype xsd:string ; sh:maxCount 1 ] .
+
+# Profile graph <http://example.org/shapes/profile/asset-list>
+<http://example.org/shapes/profile/asset-list> a owl:Ontology ;
+    owl:imports <http://example.org/shapes/base> ;
+    dct:title "Asset list"@en .
+shape:Bridge a sh:NodeShape ;                             # the same shape IRI
+    sh:property [ sh:path ex:name   ; sh:minCount 1 ] ,   # required here
+                [ sh:path ex:length ; sh:minCount 0 ] .   # relevant here, not required
+```
+
+`sh:minCount 1` or more makes a property required; `sh:minCount 0` says the
+property is relevant for this purpose without requiring it, and is never a
+violation. One base can carry any number of profiles.
+
+A profile usually names no target: the target is on the base shape. Validated
+by itself it selects no focus node, reports nothing and would read as
+conforming. So a profile is validated **together with its base, as one shapes
+graph**: the restated shape is then one shape with the base's targets, the
+base's property shapes and the profile's. That is how SHACL reads a shapes
+graph with what it imports (SHACL §3.1). A profile may also be self-contained
+(it repeats the target and restates the base's named property shapes): it
+gives the same results, by itself or with its base.
+
+### What counts as a profile
+
+A shapes graph is a profile of base `B` by what it says and holds, never by
+its name:
+
+1. it says so in the W3C Profiles Vocabulary: `?p prof:isProfileOf <B>`, where
+   `?p` is the graph itself, or a `prof:Profile` or `owl:Ontology` it declares;
+2. it declares `owl:imports <B>`, and `B` holds shapes;
+3. it says neither, but every node shape in it is also a node shape, by the
+   same IRI, of another shapes graph at hand, that graph gives at least one of
+   them a target, and the graph itself adds only property shapes with a path
+   and a cardinality (`sh:minCount`, `sh:maxCount`, with `sh:message`,
+   `sh:severity`, `sh:name`, `sh:description`, `sh:order`, `sh:group`,
+   `sh:deactivated` at most): no target, no value rule.
+
+`<B>` in 1 and 2 is a graph by that name, or a graph at hand whose ontology
+has that IRI (`<B> a owl:Ontology`, or `owl:versionIRI <B>`). A name that
+resolves to no shapes graph is ignored: an import of a vocabulary is not a
+base. The base of a base is followed the same way, and graphs that import
+each other end the walk.
+
+Not read as base and profile: two versions of one base loaded side by side
+(each names its own targets), two profiles of one base (neither gives the
+shapes a target), and a graph of shapes that another graph only refers to
+through `sh:node`.
+
+### How a profile is reported
+
+```json
+"results": [
+  { "focus_node": "http://example.org/id/south",
+    "path": "<http://example.org/def/name>",
+    "source_constraint_component": "http://www.w3.org/ns/shacl#MinCountConstraintComponent",
+    "shapes_graph": "http://example.org/shapes/profile/asset-list", "…": "…" }
+],
+"units": [
+  { "shapes_graph": "http://example.org/shapes/base",
+    "shapes_graphs": ["http://example.org/shapes/base"],
+    "role": "base", "focus_nodes": 3, "results_count": 1,
+    "conforms": false, "outcome": "does_not_conform" },
+  { "shapes_graph": "http://example.org/shapes/profile/asset-list",
+    "shapes_graphs": ["http://example.org/shapes/profile/asset-list",
+                      "http://example.org/shapes/base"],
+    "role": "profile", "title": "Asset list", "focus_nodes": 3,
+    "results_count": 1, "conforms": false, "outcome": "does_not_conform" }
+]
+```
+
+- A unit is a shapes graph by itself (`role: base`) or a profile with its
+  base (`role: profile`; `shapes_graphs` lists what was read as one, the
+  profile first; `title` is its `dct:title` or `rdfs:label`).
+- Every result names the graph that states its constraint in `shapes_graph`:
+  the profile, or its base.
+- A constraint of the base is reported **once**, in the base's own unit, not
+  again under every profile. A profile's `results_count` and `conforms` are
+  about what the profile adds. When the base is no shapes graph of the run
+  itself (an explicit `shapes_graph` that is a profile), its results come
+  with the profile's unit, still named as the base's.
+- `focus_nodes` counts the nodes selected by the shapes the unit's own graph
+  states. A unit that selected none is `nothing_checked`.
+- A shape that carries several `sh:minCount` or `sh:maxCount` values (a
+  profile restating a named property shape of its base with its own
+  cardinality) is held to all of them: the highest `sh:minCount`, the lowest
+  `sh:maxCount`.
+
+The merged report is otherwise what it was: results in the order of the
+units, `conforms` when there is none.
+
+### Where the base is looked for
+
+- **`POST /api/datasets/<id>/validate`**: among the dataset's shapes graphs
+  and the graphs of the model version it conforms to. A base a profile names
+  outside those is used when the caller may read it. An explicit
+  `shapes_graph` in the body that is a profile gets its base the same way.
+- **Pipelines**: among the shape graphs the pipeline composes. A pipeline
+  reads no shapes graph it does not name: a profile composed without its base
+  is validated alone, and its unit says that nothing was checked.
+- **Write gates of a dataset** (the validation-layer bindings on a graph and
+  its dataset, which is how a graph with role `shapes` gates writes, and the
+  dataset's `shacl_on_write` shapes graph): within the gate's reach, which is
+  the shape graphs bound to the written graph and its dataset, the dataset's
+  own graphs, the model version it conforms to when anyone may read that
+  model, and graphs anyone may read. So a bound profile is read with its
+  base whether or not the base is bound too. When a bound profile, or the
+  `shacl_on_write` shapes graph, is a profile of a shapes graph outside that
+  reach, the gate cannot be evaluated and refuses the write (422), like any
+  gate that cannot: bind the base, add it to the dataset, or remove the
+  profile's binding. A write gate reads on the dataset's behalf, not on the
+  writer's: that a writer may read the base does not put it within reach.
+
+A caller never learns of a base they may not read. On `validate`, a profile
+whose base is not theirs to read is **not validated at all**, never without
+its base: its unit is `"outcome": "withheld"`, the run is partial (a test
+run, not recorded) and nothing of the base is in the answer. A stored run
+that used a base from outside the dataset's own shapes graphs goes in full
+only to those who may read that base too. When not everyone may read such a
+base, the run writes no report graph and clears the last one; a base in the
+model version the dataset conforms to makes the report graph private
+instead, as that model's graphs do for any run.
+
+---
+
 ## Validation on Write
 
 When `shacl_on_write` is `true` on a dataset and a `shapes_graph_iri` is configured, every `PUT` or `POST` to `/store?graph=<graph-iri>` that targets a graph belonging to the dataset is validated before the write is committed.
@@ -427,6 +589,8 @@ Three things can gate a write to a graph: SHACL Studio pipelines with `gate_writ
 1. `gate_writes` pipelines, each at its own severity threshold;
 2. validation-layer bindings, at the `Violation` threshold;
 3. the dataset's `shacl_on_write` shapes graph, which refuses on **any** result, whatever its severity (the report must conform).
+
+Each gate reads a [requirement profile](#requirement-profiles) together with its base, as one shapes graph, so a write is checked against what the profile requires: a pipeline when it composes both, the bindings and the dataset gate when the base is within their [reach](#where-the-base-is-looked-for). A profile validated by itself selects no node, so before this a bound profile let every write through; now it can refuse one.
 
 The write lands only when every gate passes. When several would refuse it, the 422 carries the report of the first in this order, so fixing that one may reveal the next. Each gate is evaluated once per write; a shapes graph named by more than one gate is still checked by each, at that gate's own threshold. Every run of the dataset gate, passing or not, is kept in the dataset's report history as an `on-write` report.
 

@@ -96,9 +96,40 @@ pub(crate) fn run_gate_validation(
     )
 }
 
-/// Validate `read_graphs` against each shapes graph — after materialising its
-/// rules into `infer_graphs` when given, over `focus` only when given — and
-/// merge the reports.
+/// [`run_gate_validation`] over units the gate has resolved itself
+/// ([`super::gate`]): a bound requirement profile is read with its base
+/// wherever the gate may look for it, not only among the bound graphs.
+pub(crate) fn run_gate_units(
+    store: &TripleStore,
+    units: &[crate::shacl::profiles::Unit],
+    data_graphs: &[String],
+    threshold: SeverityThreshold,
+    focus: Option<&HashSet<Term>>,
+) -> Result<RunOutcome, String> {
+    let report = crate::shacl::profiles::validate_units(store, units, data_graphs, focus)?;
+    Ok(outcome_of(report, threshold))
+}
+
+/// A merged report at a severity threshold, keeping what the run measured
+/// and its per-unit summaries.
+fn outcome_of(report: ValidationReport, threshold: SeverityThreshold) -> RunOutcome {
+    let mut outcome = summarise(report.results, threshold);
+    outcome.report.metrics = report.metrics;
+    outcome.report.units = report.units;
+    outcome
+}
+
+/// Validate `read_graphs` against the shapes graphs — after materialising
+/// each one's rules into `infer_graphs` when given, over `focus` only when
+/// given — and merge the reports.
+///
+/// The shapes graphs are validated a unit at a time
+/// ([`crate::shacl::profiles`]): each by itself, except a requirement profile
+/// whose base is one of them, which is validated together with that base. A
+/// profile restates shapes of its base and names no target, so by itself it
+/// selects no node. The run reads no shapes graph it was not given: a profile
+/// named without its base is validated alone, and its unit in the report
+/// says that nothing was checked.
 fn run(
     store: &TripleStore,
     shape_graph_graphs: &[String],
@@ -107,25 +138,31 @@ fn run(
     threshold: SeverityThreshold,
     focus: Option<&HashSet<Term>>,
 ) -> Result<RunOutcome, String> {
-    let mut results = Vec::new();
-    let mut metrics: Option<crate::shacl::report::RunMetrics> = None;
-    for shapes_graph in shape_graph_graphs {
-        if let Some(infer_graphs) = infer_graphs {
-            let _ = crate::shacl::infer(store, shapes_graph, infer_graphs)?;
+    let units = crate::shacl::profiles::units_among(store, shape_graph_graphs);
+    // Each shapes graph's rules are materialised right before the first unit
+    // that reads it is validated: for graphs that are no profile, the order
+    // it always was (rules of one, validate it, rules of the next).
+    let mut inferred: Vec<&String> = Vec::new();
+    let mut infer = |unit: &crate::shacl::profiles::Unit| -> Result<(), String> {
+        let Some(infer_graphs) = infer_graphs else {
+            return Ok(());
+        };
+        for shapes_graph in shape_graph_graphs {
+            if unit.graphs.contains(shapes_graph) && !inferred.contains(&shapes_graph) {
+                let _ = crate::shacl::infer(store, shapes_graph, infer_graphs)?;
+                inferred.push(shapes_graph);
+            }
         }
-        let report = match focus {
-            Some(focus) => crate::shacl::validate_focused(store, shapes_graph, read_graphs, focus)?,
-            None => crate::shacl::validate(store, shapes_graph, read_graphs)?,
-        };
-        results.extend(report.results);
-        metrics = match (metrics.take(), report.metrics) {
-            (Some(a), Some(b)) => Some(a.merge(b)),
-            (a, b) => a.or(b),
-        };
-    }
-    let mut outcome = summarise(results, threshold);
-    outcome.report.metrics = metrics;
-    Ok(outcome)
+        Ok(())
+    };
+    let report = crate::shacl::profiles::validate_units_after(
+        store,
+        &units,
+        read_graphs,
+        focus,
+        &mut infer,
+    )?;
+    Ok(outcome_of(report, threshold))
 }
 
 /// Snapshot the union of all quads currently in `data_graphs` (used to diff the
@@ -216,6 +253,7 @@ pub(crate) fn summarise(
             results,
             results_count,
             metrics: None,
+            units: Vec::new(),
         },
         passes,
         violation_count,
@@ -283,6 +321,7 @@ mod tests {
             source_constraint: "sh:Test".into(),
             source_constraint_component: String::new(),
             annotations: Vec::new(),
+            shapes_graph: None,
             terms: Default::default(),
             message: "test".into(),
         }

@@ -61,7 +61,7 @@ pub fn validate(
     shapes_graph: &str,
     data_graphs: &[String],
 ) -> Result<ValidationReport, String> {
-    validate_inner(store, shapes_graph, data_graphs, None)
+    validate_inner(store, store, shapes_graph, data_graphs, None)
 }
 
 /// As [`validate`], for the focus nodes in `focus` only: every shape's
@@ -74,11 +74,144 @@ pub fn validate_focused(
     data_graphs: &[String],
     focus: &std::collections::HashSet<Term>,
 ) -> Result<ValidationReport, String> {
-    validate_inner(store, shapes_graph, data_graphs, Some(focus))
+    validate_inner(store, store, shapes_graph, data_graphs, Some(focus))
 }
 
+/// As [`validate`] (or [`validate_focused`], with `focus`), against several
+/// shapes graphs read as **one**: the union of their triples, which is how a
+/// shapes graph that `owl:imports` another is meant to be read (SHACL §3.1).
+///
+/// A requirement profile restates node shapes of its base by the same IRI and
+/// gives them property shapes of its own; it usually names no target. Read
+/// alone it selects no focus node. Read with its base, a restated shape is one
+/// shape: the base's targets, the base's property shapes and the profile's.
+/// See [`super::profiles`] for which graphs belong together.
+///
+/// The graphs are copied into a run-local store ([`ShapesUnion`]); `store` is
+/// only read. One graph is validated exactly as [`validate`] does.
+pub fn validate_union(
+    store: &TripleStore,
+    shapes_graphs: &[String],
+    data_graphs: &[String],
+    focus: Option<&std::collections::HashSet<Term>>,
+) -> Result<ValidationReport, String> {
+    match shapes_graphs {
+        [] => Err("no shapes graph to validate against".to_string()),
+        [only] => validate_inner(store, store, only, data_graphs, focus),
+        _ => {
+            let union = ShapesUnion::build(store, shapes_graphs, data_graphs)?;
+            validate_inner(store, &union.store, &union.graph, data_graphs, focus)
+                .map_err(|e| union.in_members_words(&e))
+        }
+    }
+}
+
+/// The shapes of several shapes graphs read as one (see [`validate_union`]),
+/// as the engine loads them: what a run against them evaluates.
+pub(crate) fn load_shapes_union(
+    store: &TripleStore,
+    shapes_graphs: &[String],
+) -> Result<Vec<Shape>, String> {
+    match shapes_graphs {
+        [] => Ok(Vec::new()),
+        [only] => load_shapes(store, only),
+        _ => {
+            let union = ShapesUnion::build(store, shapes_graphs, &[])?;
+            load_shapes(&union.store, &union.graph).map_err(|e| union.in_members_words(&e))
+        }
+    }
+}
+
+/// Several shapes graphs of a store as one graph of a run-local store.
+///
+/// Blank nodes keep their identity, so a result's source shape is the node
+/// the caller's store holds. Two graphs never share one: every load renames
+/// the blank nodes it reads.
+pub(crate) struct ShapesUnion {
+    store: TripleStore,
+    /// The union's name in `store`: no graph of the caller's.
+    graph: String,
+    members: Vec<String>,
+}
+
+/// The union's name. Nothing outside the run-local store sees it; a graph of
+/// the same name only moves it aside.
+const UNION_GRAPH: &str = "urn:x-ots:shacl-run:shapes";
+
+impl ShapesUnion {
+    /// `members` of `store` as one graph. `taken` are names the union's own
+    /// must differ from: the run's data graphs, which an entailment regime
+    /// copies beside it.
+    fn build(store: &TripleStore, members: &[String], taken: &[String]) -> Result<Self, String> {
+        let scratch = TripleStore::in_memory().map_err(|e| {
+            format!("shapes graphs read as one: cannot create the run's store: {e}")
+        })?;
+        // The functions every query of `store` sees, so the run computes the same.
+        scratch.inherit_registered_functions(store);
+        let taken: Vec<&str> = members.iter().chain(taken).map(String::as_str).collect();
+        let graph = super::entailment::fresh_name(UNION_GRAPH, &taken);
+        let target = GraphName::NamedNode(NamedNode::new_unchecked(graph.clone()));
+        let function_class = format!("{SH}SPARQLFunction");
+        for member in members {
+            let Ok(name) = NamedNode::new(member.as_str()) else {
+                // Not an IRI: it holds no triples.
+                continue;
+            };
+            // A function graph an admin designated is registered already, and
+            // a run may not define a registered function again: its functions
+            // are left to the registry.
+            let designated = store.designates_function_graph(member);
+            let mut chunk: Vec<Quad> = Vec::new();
+            for quad in
+                store
+                    .store()
+                    .quads_for_pattern(None, None, None, Some(name.as_ref().into()))
+            {
+                let quad = quad.map_err(|e| format!("reading shapes graph <{member}>: {e}"))?;
+                if designated
+                    && quad.predicate.as_str() == RDF_TYPE
+                    && matches!(&quad.object, Term::NamedNode(c) if c.as_str() == function_class)
+                {
+                    continue;
+                }
+                chunk.push(Quad::new(
+                    quad.subject,
+                    quad.predicate,
+                    quad.object,
+                    target.clone(),
+                ));
+            }
+            if !chunk.is_empty() {
+                scratch
+                    .insert_quads(chunk)
+                    .map_err(|e| format!("copying shapes graph <{member}>: {e}"))?;
+            }
+        }
+        Ok(Self {
+            store: scratch,
+            graph,
+            members: members.to_vec(),
+        })
+    }
+
+    /// An error of a run against the union, naming the caller's graphs
+    /// instead of the run-local one.
+    fn in_members_words(&self, error: &str) -> String {
+        let members = self
+            .members
+            .iter()
+            .map(|g| format!("<{g}>"))
+            .collect::<Vec<_>>()
+            .join(" + ");
+        error.replace(&format!("<{}>", self.graph), &members)
+    }
+}
+
+/// [`validate`] with the shapes graph read from `shapes_store`: `store`
+/// itself, or the run-local store of a [`ShapesUnion`].
 fn validate_inner(
     store: &TripleStore,
+    shapes_store: &TripleStore,
     shapes_graph: &str,
     data_graphs: &[String],
     focus: Option<&std::collections::HashSet<Term>>,
@@ -89,12 +222,13 @@ fn validate_inner(
     );
     let started = std::time::Instant::now();
 
-    let regimes = super::entailment::declared_regimes(store, shapes_graph)?;
+    let regimes = super::entailment::declared_regimes(shapes_store, shapes_graph)?;
     let (mut report, source) = if regimes.is_empty() {
-        validate_graphs(store, shapes_graph, data_graphs, focus)?
+        validate_graphs_from(store, shapes_store, shapes_graph, data_graphs, focus)?
     } else {
         let report = super::entailment::validate_entailed(
             store,
+            shapes_store,
             shapes_graph,
             data_graphs,
             &regimes,
@@ -140,7 +274,18 @@ pub(crate) fn validate_graphs(
     data_graphs: &[String],
     focus: Option<&std::collections::HashSet<Term>>,
 ) -> Result<(ValidationReport, &'static str), String> {
-    let (report, source, held) = run_shapes(store, shapes_graph, data_graphs, focus)?;
+    validate_graphs_from(store, store, shapes_graph, data_graphs, focus)
+}
+
+/// [`validate_graphs`] with the shapes graph read from `shapes_store`.
+fn validate_graphs_from(
+    store: &TripleStore,
+    shapes_store: &TripleStore,
+    shapes_graph: &str,
+    data_graphs: &[String],
+    focus: Option<&std::collections::HashSet<Term>>,
+) -> Result<(ValidationReport, &'static str), String> {
+    let (report, source, held) = run_shapes(store, shapes_store, shapes_graph, data_graphs, focus)?;
     // The run's view is gone, and with it the index and the class sets. A
     // large run hands what the allocator kept of them back to the system, so
     // the next run does not start from this one's high-water mark (on BSBM
@@ -157,16 +302,19 @@ pub(crate) fn validate_graphs(
 }
 
 /// [`validate_graphs`] up to the end of the run's view: the report, the kind
-/// of source the run read, and the bytes its budget held at the end.
+/// of source the run read, and the bytes its budget held at the end. The
+/// shapes are loaded from `shapes_graph` of `shapes_store`; the data is read
+/// from `store`.
 fn run_shapes(
     store: &TripleStore,
+    shapes_store: &TripleStore,
     shapes_graph: &str,
     data_graphs: &[String],
     focus: Option<&std::collections::HashSet<Term>>,
 ) -> Result<(ValidationReport, &'static str, usize), String> {
     let started = std::time::Instant::now();
 
-    let shapes = load_shapes(store, shapes_graph)?;
+    let shapes = load_shapes(shapes_store, shapes_graph)?;
     debug!("Loaded {} shapes", shapes.len());
 
     // One data source for the whole run (see `view.rs`): the accelerator's
@@ -174,8 +322,9 @@ fn run_shapes(
     // Class closures and target instance sets are computed up front, in
     // parallel, so the fan-out below takes no lock and runs no SPARQL.
     // The run's evaluator: the server's functions plus the ones this shapes
-    // graph declares — never another graph's (see `sparql_functions`).
-    let evaluator = store.query_options_for_shapes(shapes_graph)?;
+    // graph declares — never another graph's (see `sparql_functions`). A
+    // run-local shapes store has inherited the server's functions.
+    let evaluator = shapes_store.query_options_for_shapes(shapes_graph)?;
     let mut view = DataView::new(store, data_graphs, evaluator);
     let anon_start = super::budget::process_anon_bytes();
     view.prepare(&shapes);
@@ -215,6 +364,13 @@ fn run_shapes(
             .sum(),
     );
     let anon_targets = super::budget::process_anon_bytes();
+    // What the run checks: zero means no target matched, and a report with no
+    // result then says nothing about the data.
+    let shape_focus: Vec<(String, u64)> = targeted
+        .iter()
+        .map(|(shape, nodes)| (shape.iri.clone(), nodes.len() as u64))
+        .collect();
+    let focus_nodes: u64 = shape_focus.iter().map(|(_, n)| n).sum();
     // Sized by the real focus counts: one scan per (graph, shape predicate)
     // when the run is large enough for hash lookups to beat index seeks.
     view.build_index(shapes_slice, &targeted);
@@ -332,6 +488,8 @@ fn run_shapes(
         graphs: view.graph_count() as u32,
         source: view.source_kind().to_string(),
         run_index: view.has_index(),
+        focus_nodes,
+        shape_focus,
     };
 
     Ok((
@@ -339,7 +497,8 @@ fn run_shapes(
             conforms,
             results: all_results,
             results_count,
-            metrics: Some(metrics),
+            metrics: Some(Box::new(metrics)),
+            units: Vec::new(),
         },
         view.source_kind(),
         view.budget().total(),
@@ -857,18 +1016,22 @@ fn load_constraints(
         }
     }
 
-    // sh:minCount
-    if let Some(v) = single_value(store, shapes_graph, shape_iri, &format!("{}minCount", SH)) {
-        if let Ok(n) = v.parse::<usize>() {
-            constraints.push(Constraint::MinCount(n));
-        }
+    // sh:minCount and sh:maxCount. A shape has one of each (SHACL §4.2); one
+    // with several is held to all of them, so the highest minimum and the
+    // lowest maximum. That is what a named property shape reads as when a
+    // requirement profile restates it with a cardinality of its own beside
+    // the base's (`validate_union`), and it replaces picking whichever value
+    // the index returned first.
+    let counts = |pred: &str| {
+        multi_values(store, shapes_graph, shape_iri, &format!("{SH}{pred}"))
+            .into_iter()
+            .filter_map(|v| v.parse::<usize>().ok())
+    };
+    if let Some(n) = counts("minCount").max() {
+        constraints.push(Constraint::MinCount(n));
     }
-
-    // sh:maxCount
-    if let Some(v) = single_value(store, shapes_graph, shape_iri, &format!("{}maxCount", SH)) {
-        if let Ok(n) = v.parse::<usize>() {
-            constraints.push(Constraint::MaxCount(n));
-        }
+    if let Some(n) = counts("maxCount").min() {
+        constraints.push(Constraint::MaxCount(n));
     }
 
     // sh:minLength

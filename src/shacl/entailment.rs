@@ -121,9 +121,13 @@ pub(crate) fn declared_regimes(store: &TripleStore, shapes_graph: &str) -> Resul
 }
 
 /// Validate `data_graphs` of `store` against `shapes_graph` under `regimes`
-/// (see the module docs). `store` is only read.
+/// (see the module docs). `store` is only read. The shapes graph is read from
+/// `shapes_store`: `store` itself, or the run-local store that holds several
+/// shapes graphs as one ([`super::engine::validate_union`]), under a name no
+/// data graph has.
 pub(crate) fn validate_entailed(
     store: &TripleStore,
+    shapes_store: &TripleStore,
     shapes_graph: &str,
     data_graphs: &[String],
     regimes: &Regimes,
@@ -171,8 +175,14 @@ pub(crate) fn validate_entailed(
         }
     }
     // The shapes graph, for the shapes and rules to load from.
-    if !run_graphs.iter().any(|g| g == shapes_graph) {
-        if let Ok(name) = NamedNodeRef::new(shapes_graph) {
+    if let Ok(name) = NamedNodeRef::new(shapes_graph) {
+        if !std::ptr::eq(store, shapes_store) {
+            Source {
+                store: shapes_store,
+                snapshot: None,
+            }
+            .copy(name.into(), &scratch, shapes_graph)?;
+        } else if !run_graphs.iter().any(|g| g == shapes_graph) {
             source.copy(name.into(), &scratch, shapes_graph)?;
         }
     }
@@ -256,7 +266,7 @@ fn rdfs(_scratch: &TripleStore, _sources: &[String], _target: &str) -> Result<()
 }
 
 /// `base`, or `base-1`, `base-2` … — the first not in `taken`.
-fn fresh_name(base: &str, taken: &[&str]) -> String {
+pub(super) fn fresh_name(base: &str, taken: &[&str]) -> String {
     let mut name = base.to_string();
     let mut n = 0;
     while taken.contains(&name.as_str()) {

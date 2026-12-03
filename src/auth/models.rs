@@ -781,6 +781,13 @@ pub struct ShaclRunSummary {
     pub warning_count: i64,
     pub info_count: i64,
     pub triggered_by: Option<String>,
+    /// The run checked nothing: no shape of its shapes graphs selected a
+    /// node (a requirement profile validated without its base, shapes whose
+    /// target classes the data does not use). `conforms` is true then and is
+    /// not a pass. Omitted when false, and on runs stored before runs
+    /// recorded it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nothing_checked: bool,
 }
 
 /// Aggregated dataset usage telemetry: how many times and how recently a

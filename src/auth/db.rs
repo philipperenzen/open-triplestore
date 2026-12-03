@@ -209,7 +209,7 @@ fn read_dataset_row(row: &rusqlite::Row) -> rusqlite::Result<Dataset> {
     })
 }
 
-const RUN_SUMMARY_COLS: &str = "id, dataset_id, run_timestamp, conforms, results_count, violation_count, warning_count, info_count, triggered_by";
+const RUN_SUMMARY_COLS: &str = "id, dataset_id, run_timestamp, conforms, results_count, violation_count, warning_count, info_count, triggered_by, nothing_checked";
 
 /// The private graphs, as one column `graph_iri`: flagged private in some
 /// dataset, on record as private when they left one, or on record as private
@@ -241,6 +241,7 @@ fn read_run_summary(row: &rusqlite::Row) -> rusqlite::Result<ShaclRunSummary> {
         warning_count: row.get(6)?,
         info_count: row.get(7)?,
         triggered_by: row.get(8)?,
+        nothing_checked: row.get::<_, Option<i32>>(9)?.unwrap_or(0) != 0,
     })
 }
 
@@ -1063,7 +1064,8 @@ impl AuthDb {
                 source_kind TEXT,
                 run_index INTEGER,
                 data_graphs TEXT,
-                shapes_graphs TEXT
+                shapes_graphs TEXT,
+                nothing_checked INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_shacl_runs_dataset ON shacl_validation_runs(dataset_id);
             CREATE INDEX IF NOT EXISTS idx_shacl_runs_ts ON shacl_validation_runs(dataset_id, run_timestamp DESC);
@@ -1506,6 +1508,9 @@ impl AuthDb {
             // The shapes graphs it validated against (a JSON array): its report
             // names their shapes, paths and messages. NULL on older runs.
             "ALTER TABLE shacl_validation_runs ADD COLUMN shapes_graphs TEXT",
+            // Whether the run checked nothing (no shape selected a node): the
+            // history shows that, not a pass. NULL on older runs.
+            "ALTER TABLE shacl_validation_runs ADD COLUMN nothing_checked INTEGER",
             "ALTER TABLE datasets ADD COLUMN conforms_to_model TEXT",
             "ALTER TABLE datasets ADD COLUMN conforms_to_version TEXT",
             "ALTER TABLE datasets ADD COLUMN graph_role TEXT",
@@ -4166,6 +4171,18 @@ impl AuthDb {
         Ok(())
     }
 
+    /// Record that validation run `run_id` checked nothing: no shape of its
+    /// shapes graphs selected a node, so its `conforms` is not a pass
+    /// ([`crate::shacl::report::ValidationReport::nothing_checked`]).
+    pub fn set_validation_run_nothing_checked(&self, run_id: &str) -> anyhow::Result<()> {
+        let conn = self.pool.get()?;
+        conn.execute(
+            "UPDATE shacl_validation_runs SET nothing_checked = 1 WHERE id = ?1",
+            params![run_id],
+        )?;
+        Ok(())
+    }
+
     /// Record the graphs validation run `run_id` validated, and the shapes
     /// graphs it validated them against (see [`Self::get_validation_run_graphs`]
     /// and [`Self::get_validation_run_shapes_graphs`]).
@@ -4264,6 +4281,7 @@ impl AuthDb {
             warning_count,
             info_count,
             triggered_by: triggered_by.map(|s| s.to_string()),
+            nothing_checked: false,
         })
     }
 
@@ -7749,6 +7767,7 @@ mod tests {
                 source_constraint: "sh:minCount 1".into(),
                 source_constraint_component: String::new(),
                 annotations: Vec::new(),
+                shapes_graph: None,
                 terms: Default::default(),
                 message: "missing".into(),
             })
@@ -7758,6 +7777,7 @@ mod tests {
             results_count: results.len(),
             results,
             metrics: None,
+            units: Vec::new(),
         }
     }
 

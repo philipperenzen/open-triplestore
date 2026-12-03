@@ -7,7 +7,7 @@
     listPublicUsers, getGeoStats,
   } from '../lib/api.js';
   import { t } from 'svelte-i18n';
-  import { Check, X as XIcon, AlertTriangle, Loader2, Play, ShieldCheck, FileWarning, Info, PlayCircle, Database, Lock, History, FileCode, Clock } from 'lucide-svelte';
+  import { Check, X as XIcon, AlertTriangle, CircleAlert, Loader2, Play, ShieldCheck, FileWarning, Info, PlayCircle, Database, Lock, History, FileCode, Clock } from 'lucide-svelte';
   import { navigate } from '../lib/router/index.js';
   import Avatar from '../components/Avatar.svelte';
   import Select from '../components/Select.svelte';
@@ -18,7 +18,7 @@
   import IssueResults from '../components/IssueResults.svelte';
   import PartialRunNote from '../components/PartialRunNote.svelte';
   import { toastError } from '../lib/toast.ts';
-  import { unwrapValidationRun } from '../lib/validationReport.js';
+  import { unwrapValidationRun, validationVerdict } from '../lib/validationReport.js';
 
   let organisations = [];
   let accessibleShapeGraphs = [];
@@ -59,7 +59,7 @@
   }
 
   function summarize(report) {
-    const c = { results_count: report.results_count, violation_count: 0, warning_count: 0, info_count: 0, conforms: report.conforms };
+    const c = { results_count: report.results_count, violation_count: 0, warning_count: 0, info_count: 0, conforms: report.conforms, nothing_checked: validationVerdict(report) === 'nothing_checked' };
     for (const r of report.results || []) {
       const k = sevKey(r.severity);
       if (k === 'warning') c.warning_count++;
@@ -68,8 +68,9 @@
     }
     return c;
   }
+  // A history row says it itself; a stored run with its report says it through its units.
   function summaryFromRun(run) {
-    return { results_count: run.results_count, violation_count: run.violation_count, warning_count: run.warning_count, info_count: run.info_count, conforms: run.conforms };
+    return { results_count: run.results_count, violation_count: run.violation_count, warning_count: run.warning_count, info_count: run.info_count, conforms: run.conforms, nothing_checked: run.nothing_checked === true || (!!run.report && validationVerdict(run.report) === 'nothing_checked') };
   }
 
   onMount(async () => {
@@ -200,6 +201,8 @@
   $: selectedDs = datasets.find(d => d.id === selectedDataset);
   $: activeResult = selectedDataset ? datasetStatus[selectedDataset]?.result : null;
   $: activeStatus = selectedDataset ? datasetStatus[selectedDataset] : null;
+  // The report on screen checked nothing: no shapes graph selected a node.
+  $: activeUnchecked = !!activeResult && validationVerdict(activeResult) === 'nothing_checked';
 
   // Whether the selected dataset has a map/3D viewer, so failing issues can offer
   // a "Show in 3D" jump into DatasetViewer. Probed once per dataset (cheap).
@@ -271,7 +274,8 @@
       const src = st?.summary;
       if (!src) continue;
       s.validated += 1;
-      if (src.conforms) s.conforms += 1;
+      // A run that checked nothing conforms and is not a pass.
+      if (src.conforms && !src.nothing_checked) s.conforms += 1;
       s.violations += src.violation_count || 0;
       s.warnings += src.warning_count || 0;
       s.infos += src.info_count || 0;
@@ -372,7 +376,9 @@
                 {#if status.loading}
                   <span class="pill pill-loading"><Loader2 size={11} class="spin" /> {$t('pages.validation.running')}</span>
                 {:else if src}
-                  {#if src.conforms}
+                  {#if src.nothing_checked}
+                    <span class="pill pill-unchecked" title={$t('pages.validation.nothingCheckedHint')}><CircleAlert size={11} /> {$t('pages.validation.nothingChecked')}</span>
+                  {:else if src.conforms}
                     <span class="pill pill-ok"><Check size={11} /> {$t('pages.validation.conforms')}</span>
                   {:else}
                     <span class="pill pill-fail"><FileWarning size={11} /> {$t('pages.validation.issueCount', { values: { count: src.results_count } })}</span>
@@ -450,8 +456,11 @@
               <div><strong>{$t('pages.validation.validationError')}</strong><small>{activeStatus.error}</small></div>
             </div>
           {:else if activeResult}
-            <div class="results-banner" class:ok={activeResult.conforms}>
-              {#if activeResult.conforms}
+            <div class="results-banner" class:ok={activeResult.conforms && !activeUnchecked} class:unchecked={activeUnchecked}>
+              {#if activeUnchecked}
+                <CircleAlert size={18} />
+                <div><strong>{$t('pages.validation.nothingChecked')}</strong><small>{$t('pages.validation.nothingCheckedDesc', { values: { name: selectedDs.name } })}</small></div>
+              {:else if activeResult.conforms}
                 <Check size={18} />
                 <div><strong>{$t('pages.validation.dataConforms')}</strong><small>{$t('pages.validation.conformsBannerDesc', { values: { name: selectedDs.name } })}</small></div>
               {:else}
@@ -496,7 +505,9 @@
                 {#each historyRuns as run}
                   <li class="history-row" class:current={viewingRunId === run.id}>
                     <button class="history-main" on:click={() => viewRun(selectedDataset, run.id)}>
-                      {#if run.conforms}
+                      {#if run.nothing_checked}
+                        <span class="pill pill-unchecked" title={$t('pages.validation.nothingCheckedHint')}><CircleAlert size={11} /> {$t('pages.validation.nothingChecked')}</span>
+                      {:else if run.conforms}
                         <span class="pill pill-ok"><Check size={11} /> {$t('pages.validation.conforms')}</span>
                       {:else}
                         <span class="pill pill-fail"><FileWarning size={11} /> {$t('pages.validation.issueCount', { values: { count: run.results_count } })}</span>
@@ -586,6 +597,7 @@
   .pill { display: inline-flex; align-items: center; gap: 3px; font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
   .pill-ok { background: #dcfce7; color: #15803d; }
   .pill-fail { background: #fee2e2; color: #b91c1c; }
+  .pill-unchecked { background: #fef3c7; color: #92400e; }
   .pill-loading { background: #dbeafe; color: #1d4ed8; }
   .pill-error { background: #fef3c7; color: #92400e; }
   .pill-muted { background: #f1f5f9; color: #64748b; }
@@ -618,6 +630,7 @@
   .results-banner { display: flex; align-items: center; gap: 0.75rem; padding: 0.9rem 1.1rem; background: linear-gradient(90deg, #fef2f2, #ffffff); border-bottom: 1px solid var(--line-soft); color: #991b1b; }
   .results-banner.ok { background: linear-gradient(90deg, #ecfdf5, #ffffff); color: #065f46; }
   .results-banner.err { background: linear-gradient(90deg, #fffbeb, #ffffff); color: #92400e; }
+  .results-banner.unchecked { background: linear-gradient(90deg, #fffbeb, #ffffff); color: #92400e; }
   .results-banner > div:first-of-type { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .results-banner strong { display: block; font-size: 0.95rem; }
   .results-banner small { color: inherit; opacity: 0.75; font-size: 0.78rem; }
@@ -701,6 +714,7 @@
 
   :global(:is([data-theme="dark"], .dark)) .pill-ok { background: rgba(16,185,129,0.18); color: #6ee7b7; }
   :global(:is([data-theme="dark"], .dark)) .pill-fail { background: rgba(239,68,68,0.18); color: #fca5a5; }
+  :global(:is([data-theme="dark"], .dark)) .pill-unchecked { background: rgba(245,158,11,0.18); color: #fcd34d; }
   :global(:is([data-theme="dark"], .dark)) .pill-loading { background: rgba(59,130,246,0.2); color: #93c5fd; }
   :global(:is([data-theme="dark"], .dark)) .pill-error { background: rgba(245,158,11,0.18); color: #fcd34d; }
   :global(:is([data-theme="dark"], .dark)) .pill-muted { background: rgba(255,255,255,0.06); color: var(--ink-500); }
@@ -719,6 +733,7 @@
   :global(:is([data-theme="dark"], .dark)) .results-banner { background: linear-gradient(90deg, rgba(220,38,38,0.14), transparent); color: #fca5a5; }
   :global(:is([data-theme="dark"], .dark)) .results-banner.ok { background: linear-gradient(90deg, rgba(16,185,129,0.14), transparent); color: #6ee7b7; }
   :global(:is([data-theme="dark"], .dark)) .results-banner.err { background: linear-gradient(90deg, rgba(245,158,11,0.14), transparent); color: #fcd34d; }
+  :global(:is([data-theme="dark"], .dark)) .results-banner.unchecked { background: linear-gradient(90deg, rgba(245,158,11,0.14), transparent); color: #fcd34d; }
 
   :global(:is([data-theme="dark"], .dark)) .history-row { background: var(--bg-soft); }
   :global(:is([data-theme="dark"], .dark)) .history-main:hover { background: rgba(255,255,255,0.04); }

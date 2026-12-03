@@ -38,7 +38,6 @@ use crate::rml::sample::{execute_sample, SampleSpec, SampledMap, MAX_SAMPLE_ROWS
 use crate::server::AppState;
 use crate::shacl::report::{Severity, ValidationReport, ValidationResult};
 use crate::shacl_studio::read_scope::ReadScope;
-use crate::shacl_studio::store::ShaclStudioStore;
 use crate::store::{escape_sparql_iri, TripleStore};
 
 use super::gates::MappingGates;
@@ -600,16 +599,7 @@ fn may_read_shapes_graph(state: &AppState, user: &AuthenticatedUser, graph_iri: 
             return false;
         }
     };
-    if reader.withholds(graph_iri) {
-        return false;
-    }
-    reader.may_read_graph(graph_iri)
-        || ShaclStudioStore::new(state.auth_db.pool())
-            .get_shape_graph_by_iri(graph_iri)
-            .ok()
-            .flatten()
-            .is_some_and(|set| reader.may_read_set(&set))
-        || crate::conformance::model_graph_readable(state, Some(&user.user_id), graph_iri)
+    reader.may_read_shapes_graph(state, graph_iri)
 }
 
 // ───────────────────────────── Handler ─────────────────────────────
@@ -781,6 +771,7 @@ mod tests {
             source_constraint: "sh:datatype".to_string(),
             source_constraint_component: String::new(),
             annotations: Vec::new(),
+            shapes_graph: None,
             terms: Default::default(),
             message: "wrong datatype".to_string(),
         }

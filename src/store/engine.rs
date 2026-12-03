@@ -1183,6 +1183,15 @@ impl TripleStore {
         Ok(())
     }
 
+    /// Whether `graph` is a function graph an admin designated: its
+    /// `sh:SPARQLFunction`s are registered for every query already.
+    pub(crate) fn designates_function_graph(&self, graph: &str) -> bool {
+        self.user_functions
+            .lock()
+            .map(|r| r.designates(graph))
+            .unwrap_or(false)
+    }
+
     /// Make every query of this store — a scratch store a write gate
     /// validates in — see exactly the `sh:SPARQLFunction`s every query of
     /// `main` sees, whatever this store holds. A shapes run in the scratch

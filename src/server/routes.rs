@@ -9055,37 +9055,22 @@ pub(crate) const NO_SHAPES_GRAPH_MSG: &str =
 pub(crate) const NO_READABLE_SHAPES_GRAPH_MSG: &str =
     "No shapes graph of this dataset is one you may read.";
 
-/// Merge per-shapes-graph validation reports into one: conforms = all conform,
-/// results concatenated, results_count = sum.
-fn merge_validation_reports(
-    reports: Vec<crate::shacl::report::ValidationReport>,
-) -> crate::shacl::report::ValidationReport {
-    let mut conforms = true;
-    let mut results = Vec::new();
-    let mut metrics: Option<crate::shacl::report::RunMetrics> = None;
-    for r in reports {
-        conforms &= r.conforms;
-        results.extend(r.results);
-        metrics = match (metrics.take(), r.metrics) {
-            (Some(a), Some(b)) => Some(a.merge(b)),
-            (a, b) => a.or(b),
-        };
-    }
-    let results_count = results.len();
-    crate::shacl::report::ValidationReport {
-        conforms,
-        results,
-        results_count,
-        metrics,
-    }
-}
-
 /// POST /api/datasets/:dataset_id/validate — validate dataset against SHACL shapes
 ///
 /// Shapes resolution order: explicit `shapes_graph` in the JSON body, the
 /// dataset's configured `shapes_graph_iri`, SHACL Studio bindings, then dataset
 /// graphs with the `shapes` role (auto-registered into the Studio on use).
-/// Multiple shapes graphs are each validated and merged into one report.
+/// The shapes graphs are validated a unit at a time and merged into one
+/// report ([`crate::shacl::profiles`]): a shapes graph by itself, a
+/// requirement profile together with its base. The base of a profile is what
+/// it names (`prof:isProfileOf`, `owl:imports`) or restates, found among the
+/// dataset's shapes graphs and the graphs of the model version it conforms
+/// to, or a graph of that name the caller may read; an explicit
+/// `shapes_graph` that is a profile gets its base the same way. The report
+/// says per unit what was read as one and how it came out
+/// (`report.units`): a unit whose shapes selected no node is
+/// `nothing_checked`, not `conforms`, and every result names the shapes graph
+/// that states its constraint (`shapes_graph`).
 ///
 /// A SHACL report carries the focus nodes and values of the graphs it
 /// validated, so a run reads only the dataset graphs its caller may read, by
@@ -9093,8 +9078,10 @@ fn merge_validation_reports(
 /// ([`crate::auth::acl::readable_graph_iris`]: a private graph only for the
 /// dataset's writers, plus graph-ACL read grants); admins read them all. The
 /// same goes for its shapes: a private graph of any dataset shapes only the
-/// runs of who may read it. A run that could not see every graph or shapes
-/// graph of the dataset is not official: it is answered as a test run
+/// runs of who may read it, and a profile whose base the caller may not read
+/// is not validated at all (its unit is `withheld`), never without its base.
+/// A run that could not see every graph or shapes graph of the dataset is
+/// not official: it is answered as a test run
 /// (`test: true`, `partial: true`), records nothing and leaves the dataset's
 /// official status as it was.
 pub async fn validate_dataset(
@@ -9183,6 +9170,18 @@ pub async fn validate_dataset(
         .ok()
         .and_then(|b| b.shapes_graph.clone())
         .filter(|s| !s.trim().is_empty());
+    // The dataset's own shapes graphs the caller may read: what validates
+    // it, or, under an explicit `shapes_graph`, where that graph's base is
+    // looked for when it is a profile. A graph of the dataset the caller may
+    // not read (a private shapes-role graph), or another dataset's private
+    // graph linked or bound here, shapes no run of theirs, whichever source
+    // names it: its messages and paths would reach them in the report.
+    let all_sources = resolve_shapes_graphs(dataset_shapes_sources(&state, &dataset));
+    let readable_sources: Vec<String> = all_sources
+        .iter()
+        .filter(|g| !hidden.contains(g.as_str()) && (may_read(g) || !private_graphs.contains(*g)))
+        .cloned()
+        .collect();
     let shapes_graphs: Vec<String> = if let Some(iri) = explicit {
         validate_iri(&iri).map_err(|_| {
             (
@@ -9206,23 +9205,11 @@ pub async fn validate_dataset(
         }
         vec![iri]
     } else {
-        let sources = dataset_shapes_sources(&state, &dataset);
-        if sources.is_empty() {
+        if all_sources.is_empty() {
             return Err((StatusCode::BAD_REQUEST, NO_SHAPES_GRAPH_MSG.to_string()));
         }
-        // A graph of the dataset the caller may not read (a private
-        // shapes-role graph), or another dataset's private graph linked or
-        // bound here, shapes no run of theirs, whichever source names it: its
-        // messages and paths would reach them in the report.
-        let all = resolve_shapes_graphs(sources);
-        let resolved: Vec<String> = all
-            .iter()
-            .filter(|g| {
-                !hidden.contains(g.as_str()) && (may_read(g) || !private_graphs.contains(*g))
-            })
-            .cloned()
-            .collect();
-        shapes_withheld = resolved.len() < all.len();
+        let resolved = readable_sources.clone();
+        shapes_withheld = resolved.len() < all_sources.len();
         if resolved.is_empty() {
             return Err((
                 StatusCode::BAD_REQUEST,
@@ -9271,34 +9258,78 @@ pub async fn validate_dataset(
     // `sh:class` on one failed, silently. Reasoning already reads them
     // (`conformance::reasoning_sources`); validation now does too. Only graphs
     // the caller may read are added, on the registry's own visibility rule.
+    let model_graphs = crate::conformance::model_graphs_for_dataset(
+        &state.store,
+        &state.auth_db,
+        &state.base_url,
+        &dataset,
+        Some(current_user.user_id.as_str()),
+    );
     {
         let existing: std::collections::HashSet<String> = data_graphs.iter().cloned().collect();
         data_graphs.extend(
-            crate::conformance::model_graphs_for_dataset(
-                &state.store,
-                &state.auth_db,
-                &state.base_url,
-                &dataset,
-                Some(current_user.user_id.as_str()),
-            )
-            .into_iter()
-            .filter(|g| !existing.contains(g)),
+            model_graphs
+                .iter()
+                .filter(|g| !existing.contains(*g))
+                .cloned(),
         );
     }
 
-    // Run SHACL validation once per shapes graph and merge into one report.
-    // The path label is a thread-local and must not outlive this loop: the
-    // awaits below would let it leak onto whatever task runs here next.
-    let mut reports = Vec::with_capacity(shapes_graphs.len());
-    {
-        let _path = crate::store::telemetry::ValidationPathGuard::set("dataset");
-        for shapes_graph_iri in &shapes_graphs {
-            let report = crate::shacl::validate(&state.store, shapes_graph_iri, &data_graphs)
-                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-            reports.push(report);
+    // What is validated as one. A requirement profile restates shapes of its
+    // base and names no target, so validated by itself it selects no node and
+    // reads as conforming: it is validated together with its base. The base
+    // is looked for among the dataset's shapes graphs and its model version's
+    // graphs; a graph a profile names outside those joins only when the
+    // caller may read it, and a profile whose base they may not read is not
+    // run at all: then the run is not the dataset's either.
+    let scope_graphs: Vec<String> = {
+        let mut graphs = shapes_graphs.clone();
+        for g in readable_sources.iter().chain(&model_graphs) {
+            if !graphs.contains(g) {
+                graphs.push(g.clone());
+            }
         }
-    }
-    let report = merge_validation_reports(reports);
+        graphs
+    };
+    let reader = std::cell::OnceCell::new();
+    let may_read_named = |g: &str| -> bool {
+        if hidden.contains(g) {
+            return false;
+        }
+        reader
+            .get_or_init(|| {
+                crate::shacl_studio::read_scope::ReadScope::for_user(&state.auth_db, &current_user)
+                    .map_err(|e| {
+                        tracing::warn!(
+                            "dataset {dataset_id}: the caller's read scope could not be settled: {e}"
+                        )
+                    })
+                    .ok()
+            })
+            .as_ref()
+            .is_some_and(|r| r.may_read_shapes_graph(&state, g))
+    };
+    let units = crate::shacl::profiles::units(
+        &state.store,
+        &shapes_graphs,
+        &crate::shacl::profiles::Scope {
+            graphs: &scope_graphs,
+            may_read: Some(&may_read_named),
+        },
+    );
+    shapes_withheld |= units.iter().any(|u| u.withheld);
+    // Every shapes graph the run reads, the bases of its profiles included:
+    // what its report is shaped by.
+    let shapes_graphs = crate::shacl::profiles::graphs_read(&units);
+
+    // Run SHACL validation once per unit and merge into one report. The path
+    // label is a thread-local and must not outlive this block: the awaits
+    // below would let it leak onto whatever task runs here next.
+    let report = {
+        let _path = crate::store::telemetry::ValidationPathGuard::set("dataset");
+        crate::shacl::profiles::validate_units(&state.store, &units, &data_graphs, None)
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?
+    };
 
     // A test run validates but records nothing — no run row, so it doesn't
     // count officially and the dataset's stored status is left unchanged. A
@@ -9363,13 +9394,36 @@ pub async fn validate_dataset(
                 !entries.iter().any(|e| &e.graph_iri == g)
                     && !crate::conformance::model_graph_readable(&state, None, g)
             });
+        // The base of a profile that is no shapes graph of the dataset, no
+        // graph of it and none of its model version joined the run by the
+        // caller's own read access. Unless anyone may read it, it is read by
+        // whoever that is, not by this dataset's writers.
+        let foreign_base = {
+            let outside: Vec<&String> = shapes_graphs
+                .iter()
+                .filter(|g| !units.iter().any(|u| &u.graph == *g))
+                .filter(|g| !all_sources.contains(g))
+                .filter(|g| !entries.iter().any(|e| &e.graph_iri == *g))
+                .filter(|g| !model_graphs.contains(g))
+                .collect();
+            !outside.is_empty()
+                && crate::shacl_studio::read_scope::ReadScope::for_creator(&state.auth_db, None)
+                    .map(|anyone| {
+                        outside
+                            .iter()
+                            .any(|g| !anyone.may_read_shapes_graph(&state, g))
+                    })
+                    .unwrap_or(true)
+        };
         // A shapes graph another dataset holds as private is read by that
         // dataset's writers, not by this one's, and a graph registered here
         // is read by this one's at least: no report of such a run is written,
-        // and the last one is cleared rather than left to stand for it.
-        let foreign_private_shapes = shapes_graphs
-            .iter()
-            .any(|g| private_graphs.contains(g) && !entries.iter().any(|e| &e.graph_iri == g));
+        // and the last one is cleared rather than left to stand for it. The
+        // same goes for such a base.
+        let foreign_private_shapes = foreign_base
+            || shapes_graphs
+                .iter()
+                .any(|g| private_graphs.contains(g) && !entries.iter().any(|e| &e.graph_iri == g));
         if foreign_private_shapes {
             if let Err(e) = clear_dataset_report_graph(&state, &dataset_id) {
                 tracing::warn!(
@@ -9564,7 +9618,7 @@ fn persist_validation_run(
         }
     }
     let report_json = serde_json::to_string(report)?;
-    let summary = state.auth_db.insert_validation_run(
+    let mut summary = state.auth_db.insert_validation_run(
         dataset_id,
         report.conforms,
         report.results_count as i64,
@@ -9574,6 +9628,20 @@ fn persist_validation_run(
         &report_json,
         triggered_by,
     )?;
+    // A run that checked nothing says so in the history too: its `conforms`
+    // is not a pass.
+    if report.nothing_checked() {
+        match state
+            .auth_db
+            .set_validation_run_nothing_checked(&summary.id)
+        {
+            Ok(()) => summary.nothing_checked = true,
+            Err(e) => tracing::warn!(
+                "validation run {}: not recorded as having checked nothing: {e}",
+                summary.id
+            ),
+        }
+    }
     // What the run read and how long it took, so the history survives a
     // restart (the telemetry rings do not).
     if let Some(m) = &report.metrics {
@@ -9611,7 +9679,9 @@ fn persist_validation_run(
 /// names its shapes, their paths and messages, so it is withheld from anyone
 /// but an admin who may not read a shapes graph it used that some dataset
 /// holds as private now, the dataset's writers included: one linked from
-/// another dataset need not be theirs to read. Anyone else gets the run's
+/// another dataset need not be theirs to read. The same goes for the base of
+/// a requirement profile the run found outside the dataset's own shapes
+/// graphs, which they may not read. Anyone else gets the run's
 /// summary: `report` is null and `report_withheld` true. A run stored before
 /// runs recorded their graphs goes in full to writers only.
 fn stored_run_view(
@@ -9629,8 +9699,39 @@ fn stored_run_view(
                 shapes.iter().any(|g| withheld.contains(g))
             }
         };
+    // The base of a profile that is no shapes graph of the dataset joined the
+    // run by its caller's own read access (`validate_dataset`): the run goes
+    // in full only to who may read that base too.
+    let base_withheld = !user.is_admin() && {
+        let heads: Vec<&String> = run.report.units.iter().map(|u| &u.shapes_graph).collect();
+        let bases: Vec<&String> = run
+            .report
+            .units
+            .iter()
+            .flat_map(|u| u.shapes_graphs.iter().skip(1))
+            .filter(|g| !heads.contains(g))
+            .collect();
+        if bases.is_empty() {
+            false
+        } else {
+            let sources = resolve_shapes_graphs(dataset_shapes_sources(state, dataset));
+            let own = state.auth_db.list_dataset_graphs(&dataset.id)?;
+            let outside: Vec<&String> = bases
+                .into_iter()
+                .filter(|g| !sources.contains(g) && !own.contains(g))
+                .collect();
+            !outside.is_empty() && {
+                let reader =
+                    crate::shacl_studio::read_scope::ReadScope::for_user(&state.auth_db, user)?;
+                outside
+                    .iter()
+                    .any(|g| !reader.may_read_shapes_graph(state, g))
+            }
+        }
+    };
     let full = user.is_admin()
         || (!shapes_withheld
+            && !base_withheld
             && (state.auth_db.can_write_dataset(&user.user_id, dataset)?
                 || match state.auth_db.get_validation_run_graphs(&run.id)? {
                     None => false,

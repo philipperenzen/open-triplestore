@@ -19,11 +19,34 @@ export interface ValidationResultRow {
   [key: string]: unknown;
 }
 
+/**
+ * What a run validated as one (`report.units`): a shapes graph by itself, or
+ * a requirement profile together with its base. `nothing_checked` says the
+ * unit's shapes selected no node; `withheld` that the profile's base is not
+ * the caller's to read, so the unit was not run.
+ */
+export interface ValidationUnitRow {
+  shapes_graph: string;
+  shapes_graphs: string[];
+  role: 'base' | 'profile';
+  title?: string;
+  focus_nodes: number;
+  results_count: number;
+  conforms: boolean;
+  outcome: 'conforms' | 'does_not_conform' | 'nothing_checked' | 'withheld';
+  note?: string;
+}
+
 export interface ValidationReport {
   conforms: boolean;
   results_count: number;
   results: ValidationResultRow[];
+  /** Absent or empty for a report stored before runs reported their units. */
+  units?: ValidationUnitRow[];
 }
+
+/** How a report reads as a whole. */
+export type ValidationVerdict = 'conforms' | 'does_not_conform' | 'nothing_checked';
 
 export interface NormalizedValidationRun {
   report: ValidationReport | null;
@@ -43,7 +66,32 @@ function normalizeReport(r: Record<string, unknown>): ValidationReport {
     conforms: !!r.conforms,
     results_count: typeof r.results_count === 'number' ? r.results_count : results.length,
     results,
+    units: Array.isArray(r.units) ? (r.units as ValidationUnitRow[]) : [],
   };
+}
+
+/**
+ * The headline of a report. A report without results conforms, unless its
+ * units say that none of them checked anything: every shapes graph selected
+ * no node (a requirement profile validated without its base, shapes whose
+ * target classes the data does not use) or was withheld. That is "nothing was
+ * checked", not "conforms". A report without units reads as it always did.
+ */
+export function validationVerdict(report: ValidationReport): ValidationVerdict {
+  if (!report.conforms) return 'does_not_conform';
+  const units = report.units ?? [];
+  const checked = units.some((u) => u.outcome === 'conforms' || u.outcome === 'does_not_conform');
+  return units.length > 0 && !checked ? 'nothing_checked' : 'conforms';
+}
+
+/**
+ * The requirement profiles of a report that checked nothing or were not run:
+ * what a reader would otherwise take for a profile the data meets.
+ */
+export function uncheckedProfiles(report: ValidationReport): ValidationUnitRow[] {
+  return (report.units ?? []).filter(
+    (u) => u.role === 'profile' && (u.outcome === 'nothing_checked' || u.outcome === 'withheld'),
+  );
 }
 
 /**

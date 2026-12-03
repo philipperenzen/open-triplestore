@@ -14,6 +14,35 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Requirement profiles are validated together with their base.** A
+  requirement profile is a small shapes graph on top of a base shapes graph:
+  it restates node shapes of the base by the same IRI and gives them property
+  shapes with a path and a cardinality, to say which properties one purpose
+  requires (`sh:minCount 1`) or finds relevant (`sh:minCount 0`). It names no
+  target, so validated by itself it selected no node and read as conforming.
+  A shapes graph is now recognised as a profile by what it says and holds,
+  never by its name (`prof:isProfileOf`, `owl:imports` of a shapes graph, or
+  only restating the node shapes of another shapes graph with cardinalities),
+  and `POST /api/datasets/{id}/validate` validates it as one shapes graph
+  with its base, found among the dataset's shapes graphs, the model version
+  it conforms to, or a graph the profile names that the caller may read. An
+  explicit `shapes_graph` that is a profile gets its base the same way. The
+  report gains, additively: `report.units` (per shapes graph, or profile with
+  its base: `role`, `title`, `shapes_graphs`, `focus_nodes`, `results_count`,
+  `conforms`, `outcome`), `shapes_graph` on every result (the graph that
+  states the constraint; a constraint of the base is reported once, not once
+  per profile) and `metrics.focus_nodes`. A profile whose base the caller may
+  not read is not validated at all (`outcome: withheld`, a partial run), and
+  a stored run that used a base from outside the dataset goes in full only to
+  those who may read that base. See
+  [SHACL](docs/shacl.md#requirement-profiles).
+- **A validation that checked nothing says so.** A unit of a run whose shapes
+  selected no focus node has `outcome: nothing_checked` and a `note`
+  (`conforms` stays `true`, as it was). A stored run in which no shapes graph
+  selected a node carries `nothing_checked: true` in the run history, and the
+  dataset page and the Validation page show it as "Nothing was checked"
+  instead of "Conforms". The dataset page also names the profiles of a run
+  that checked nothing or were withheld.
 - **A registry entry says what it holds.** Each version of a model-registry
   entry now carries counts of its classes, properties, concepts, individuals,
   shapes and rules (`facets` on `GET /api/models` and on the version routes,
@@ -141,6 +170,27 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `docs/api-reference.md#editing-a-model-draft`.
 
 ### Changed
+- **Write gates read a requirement profile with its base, so a profile can
+  now refuse a write.** A profile validated by itself selects no node:
+  bound to a dataset (which is what happens to a graph with role `shapes`) or
+  set as its `shacl_on_write` shapes graph, it let every write through. The
+  validation-layer bindings and the `shacl_on_write` gate now read a profile
+  as one shapes graph with its base when the base is within the gate's reach
+  (the shape graphs bound to the written graph and its dataset, the
+  dataset's own graphs, the model version it conforms to when anyone may
+  read that model, a graph anyone may read), whether or not the base is
+  bound too. A pipeline with `gate_writes` does when it composes both. So a
+  write to a dataset that holds profiles is checked against what they
+  require, and refused (422) when it does not meet them. A bound profile, or
+  a `shacl_on_write` shapes graph, that is a profile of a shapes graph
+  outside that reach cannot be evaluated and refuses every write to the
+  dataset until the base is bound or added to it, or the profile's binding
+  is removed.
+- **Several `sh:minCount` or `sh:maxCount` values on one shape are all
+  held.** A property shape that ends up with more than one (a profile
+  restating a named property shape of its base) is validated against the
+  highest `sh:minCount` and the lowest `sh:maxCount`; the engine used to take
+  whichever value it read first.
 - **A rejected bearer token is answered `401`, no longer served as an
   anonymous request.** On the routes that also serve anonymous callers
   (`/sparql`, the Graph Store reads, `/api/datasets/…`, the linked-data

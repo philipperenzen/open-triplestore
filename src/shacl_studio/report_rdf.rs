@@ -260,10 +260,12 @@ mod tests {
                     "http://www.w3.org/ns/shacl#MinInclusiveConstraintComponent".into(),
                 message: "Must be at least 18.".into(),
                 annotations: Vec::new(),
+                shapes_graph: None,
                 terms: Default::default(),
             }],
             results_count: 1,
             metrics: None,
+            units: Vec::new(),
         }
     }
 
@@ -499,6 +501,7 @@ mod tests {
             results: vec![],
             results_count: 0,
             metrics: None,
+            units: Vec::new(),
         };
         let ttl = report_to_turtle(&r, "urn:system:reports:test#run-2");
         let store = TripleStore::in_memory().unwrap();

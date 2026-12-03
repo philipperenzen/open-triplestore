@@ -60,6 +60,14 @@ pub struct ValidationResult {
     /// Omitted from the JSON when empty, which is every result but those.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annotations: Vec<ResultAnnotationValue>,
+    /// The shapes graph that states the constraint the result reports. Set
+    /// by a run that validates several shapes graphs and merges their
+    /// results — a dataset's validation, a write gate, a pipeline — so a
+    /// result can be told apart by where its rule comes from: a requirement
+    /// profile, or the base it sits on. Omitted where the run does not know
+    /// it, and on reports stored before the field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shapes_graph: Option<String>,
     /// The typed terms behind the display strings. Not serialised: a report
     /// read back from JSON has none, and the RDF writer falls back to the
     /// strings.
@@ -108,8 +116,72 @@ pub struct ValidationReport {
     pub results_count: usize,
     /// What the run read and how long it took; absent on reports built
     /// outside the engine (a gate error, a stored report from before it).
+    /// Boxed: a gate hands a report back as its error, and the report stays
+    /// small whatever a run comes to measure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metrics: Option<RunMetrics>,
+    pub metrics: Option<Box<RunMetrics>>,
+    /// The validation units a merged report is made of, in the order they
+    /// ran: one per shapes graph, a requirement profile together with its
+    /// base ([`crate::shacl::profiles`]). Empty (and omitted) on a report of
+    /// one engine run and on reports stored before the field existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<ValidationUnit>,
+}
+
+/// What a [`ValidationUnit`] is: a shapes graph validated by itself, or a
+/// requirement profile validated together with the base it sits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UnitRole {
+    Base,
+    Profile,
+}
+
+/// How a [`ValidationUnit`] came out. `NothingChecked` is not `Conforms`: no
+/// target of the unit's shapes matched a node, so the absence of results
+/// says nothing about the data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UnitOutcome {
+    /// Focus nodes were checked and no result was reported.
+    Conforms,
+    /// Results were reported.
+    DoesNotConform,
+    /// No target matched: the unit selected no focus node.
+    NothingChecked,
+    /// The unit did not run: a shapes graph it needs is not one the caller
+    /// may read. It is never run in part.
+    Withheld,
+}
+
+/// One validation unit of a merged report: the shapes graphs that were read
+/// as one, and what that run found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ValidationUnit {
+    /// The shapes graph the unit is for: a base, or a profile.
+    pub shapes_graph: String,
+    /// Every shapes graph the unit read as one: `shapes_graph`, then, for a
+    /// profile, the graphs of its base. Only `shapes_graph` when the unit was
+    /// withheld.
+    pub shapes_graphs: Vec<String>,
+    pub role: UnitRole,
+    /// The profile's title (`dct:title`, `rdfs:label`), when it gives one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The focus nodes selected by the shapes `shapes_graph` states, summed
+    /// over those shapes: for a profile, the shapes it restates or gives a
+    /// property shape.
+    pub focus_nodes: u64,
+    /// The unit's results in the merged report. A profile's unit leaves out
+    /// what its base already reported as a unit of the same run.
+    pub results_count: usize,
+    /// No result was reported. True for a unit that checked nothing; read
+    /// `outcome` to tell the two apart. False for a withheld unit.
+    pub conforms: bool,
+    pub outcome: UnitOutcome,
+    /// A sentence on an outcome that needs one (`no target matched`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A validation run's own account of itself — carried in the report,
@@ -127,6 +199,17 @@ pub struct RunMetrics {
     pub source: String,
     /// Whether a run index was built for it.
     pub run_index: bool,
+    /// The focus nodes the run's shapes selected, summed over the shapes (a
+    /// node two shapes target counts twice). Zero means no target matched:
+    /// nothing was checked, and a report without results then says nothing
+    /// about the data. Absent (zero) on reports stored before the field
+    /// existed.
+    #[serde(default)]
+    pub focus_nodes: u64,
+    /// `focus_nodes` per shape (an IRI or `_:label`), for a caller that
+    /// reports per unit which shapes selected something. Not serialised.
+    #[serde(skip)]
+    pub shape_focus: Vec<(String, u64)>,
 }
 
 /// The JSON object `fields` plus `"report": report`, exactly as
@@ -156,6 +239,7 @@ impl ReportJson {
             results,
             results_count,
             metrics,
+            units,
         } = report;
         // The report without its results, as the value tree would hold it.
         let shell = serde_json::to_value(ValidationReport {
@@ -163,6 +247,7 @@ impl ReportJson {
             results: Vec::new(),
             results_count,
             metrics,
+            units,
         })?;
         let mut top = fields;
         top.insert("report".to_string(), shell);
@@ -244,10 +329,27 @@ impl Iterator for ReportJson {
     }
 }
 
+impl ValidationReport {
+    /// Whether the run checked nothing: it has units and none of them checked
+    /// a focus node (each selected none, or was withheld). Such a report
+    /// conforms and is not a pass. A report without units says nothing of
+    /// the kind and reads as it always did.
+    pub fn nothing_checked(&self) -> bool {
+        self.conforms
+            && !self.units.is_empty()
+            && self.units.iter().all(|u| {
+                matches!(
+                    u.outcome,
+                    UnitOutcome::NothingChecked | UnitOutcome::Withheld
+                )
+            })
+    }
+}
+
 impl RunMetrics {
     /// Fold a second run into this one (a route validates one shapes graph
     /// at a time and merges the reports): durations add, the scope is the
-    /// larger one, a source that differs becomes `mixed`.
+    /// larger one, a source that differs becomes `mixed`, the focus nodes add.
     pub fn merge(mut self, other: RunMetrics) -> RunMetrics {
         self.duration_ms += other.duration_ms;
         self.quads = self.quads.max(other.quads);
@@ -256,6 +358,8 @@ impl RunMetrics {
             self.source = "mixed".to_string();
         }
         self.run_index |= other.run_index;
+        self.focus_nodes += other.focus_nodes;
+        self.shape_focus.extend(other.shape_focus);
         self
     }
 }
@@ -287,6 +391,7 @@ mod tests {
             } else {
                 Vec::new()
             },
+            shapes_graph: None,
             terms: ResultTerms::default(),
         }
     }
@@ -297,14 +402,38 @@ mod tests {
             conforms: results.is_empty(),
             results_count: results.len(),
             results,
-            metrics: metrics.then(|| RunMetrics {
-                path: "dataset".to_string(),
-                duration_ms: 12,
-                quads: 34,
-                graphs: 2,
-                source: "snapshot".to_string(),
-                run_index: true,
+            metrics: metrics.then(|| {
+                Box::new(RunMetrics {
+                    path: "dataset".to_string(),
+                    duration_ms: 12,
+                    quads: 34,
+                    graphs: 2,
+                    source: "snapshot".to_string(),
+                    run_index: true,
+                    focus_nodes: 7,
+                    shape_focus: vec![("http://ex.org/S".to_string(), 7)],
+                })
             }),
+            // With its units too, when it has metrics: they follow the
+            // results in the stream.
+            units: if metrics {
+                vec![ValidationUnit {
+                    shapes_graph: "http://ex.org/profile".to_string(),
+                    shapes_graphs: vec![
+                        "http://ex.org/profile".to_string(),
+                        "http://ex.org/base".to_string(),
+                    ],
+                    role: UnitRole::Profile,
+                    title: Some("A profile".to_string()),
+                    focus_nodes: 7,
+                    results_count: n,
+                    conforms: n == 0,
+                    outcome: UnitOutcome::DoesNotConform,
+                    note: None,
+                }]
+            } else {
+                Vec::new()
+            },
         }
     }
 

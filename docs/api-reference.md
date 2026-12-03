@@ -72,7 +72,7 @@ Three facts worth knowing before an instance is exposed:
 | `GET` | `/api/datasets/{dataset_id}` | **none** | A public dataset's metadata; a private one is `401` anonymously, `403` without a grant. |
 | `GET` | `/api/datasets/{dataset_id}/assets` | **none** | A public dataset's file list; per-file visibility still applies. |
 | `POST` | `/api/datasets/{dataset_id}/assets` | **token** | Upload a file. |
-| `POST` | `/api/datasets/{dataset_id}/validate` | **token** | Run SHACL validation over the dataset graphs the caller may read; a run that could not read them all is a test run. |
+| `POST` | `/api/datasets/{dataset_id}/validate` | **token** | Run SHACL validation over the dataset graphs the caller may read; a run that could not read them all is a test run. A requirement profile is validated together with its base; `report.units` says per shapes graph (or profile with its base) how it came out, `nothing_checked` when its shapes selected no node, and every result names its `shapes_graph`. An explicit `shapes_graph` in the body that is a profile gets its base too. See [SHACL](shacl.md#requirement-profiles). |
 | `GET` | `/api/datasets/{dataset_id}/validation/latest` | **token** | The dataset's last validation run; its full report only for those who may read every graph it validated. |
 | `POST` | `/api/datasets/{dataset_id}/repair` | **token** | Propose a repair (see `docs/repair.md`): an explained RDF Patch computed in a throwaway copy of the dataset. Write access to the dataset; nothing is written. |
 | `GET` | `/api/datasets/{dataset_id}/repair/proposals` | **token** | The dataset's kept repair proposals, to its writers. |

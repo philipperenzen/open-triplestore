@@ -658,6 +658,7 @@ fn gate(
         results: Vec::new(),
         results_count: 0,
         metrics: None,
+        units: Vec::new(),
     };
     let mut seen = HashSet::new();
     if let Some(shapes) = &own {
@@ -716,7 +717,7 @@ fn fold(
     }
     combined.results_count = combined.results.len();
     combined.metrics = match (combined.metrics.take(), report.metrics) {
-        (Some(a), Some(b)) => Some(a.merge(b)),
+        (Some(a), Some(b)) => Some(Box::new(a.merge(*b))),
         (a, b) => a.or(b),
     };
 }
