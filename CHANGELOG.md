@@ -36,6 +36,41 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a stored run that used a base from outside the dataset goes in full only to
   those who may read that base. See
   [SHACL](docs/shacl.md#requirement-profiles).
+- **Requirement profiles through the API.** `GET /api/shacl/profiles` lists
+  the profiles of a dataset (`?dataset=`) or of a model version (`?model=`,
+  `&version=`), each read against its base: per class the paths the profile
+  asks for, with `min`, `max`, `required` (`sh:minCount` 1 or more; a path
+  with `sh:minCount 0` is relevant, not required), whether the base shape
+  lists the path (`in_base`) and the base's own cardinality, datatype and
+  node kind. The class comes from the shape's target (`sh:targetClass`, an
+  implicit class shape, or a SPARQL target of the form
+  `?this <predicate> <Class>`); for any other target `class` is `null` and
+  the shape IRI is given. Each profile carries `findings` for what does not
+  line up with its base: a shape the base does not state, a path the base
+  shape does not list, a `sh:minCount` lower or a `sh:maxCount` higher than
+  the base's, a shape without a target that names a class.
+  `GET /api/datasets/{id}/profiles/completeness?profile=<graph iri>` counts
+  how complete a dataset is for one profile: instances per class (subclasses
+  included), instances with each path filled, and a paged list of the
+  instances that miss a required value (`limit`, `offset`, `class`, `path`).
+  It is a count over the graphs the caller may read, not a validation run: it
+  records nothing. Both routes answer without a token for what anyone may
+  read, never name a graph the caller may not read, and take `align=skos`:
+  a class or property that a model graph in scope links to a profile's term
+  with `skos:exactMatch`, `skos:closeMatch`, `owl:sameAs`,
+  `owl:equivalentProperty` or `owl:equivalentClass` then matches it, and is
+  reported as aligned with the link (`via`). Validation does not use
+  alignment. See [SHACL](docs/shacl.md#listing-profiles).
+- **Graph listings name the base of a profile, and a version download can
+  keep sub-graphs apart.** In `GET /api/datasets/{id}/graphs` a shapes graph
+  that is a requirement profile has an additional `profile_of` (the graphs of
+  its base; its role stays `shapes`), and a model version lists its profile
+  graphs in an additional `sub_graph_profiles`. Both are left out where there
+  is no profile. `GET /api/models/{id}/versions/{ver}/data` (and
+  `…/latest/data`) takes `graphs=named`: with `format=trig` or `nquads`, each
+  sub-graph is written as its own named graph under the IRI the version lists
+  it by, so a base and a profile that state the same shape IRIs stay apart.
+  Without the parameter the download is the merged one it was.
 - **A validation that checked nothing says so.** A unit of a run whose shapes
   selected no focus node has `outcome: nothing_checked` and a `note`
   (`conforms` stays `true`, as it was). A stored run in which no shapes graph

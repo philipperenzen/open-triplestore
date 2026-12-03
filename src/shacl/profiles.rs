@@ -371,9 +371,17 @@ fn overlay_shapes(store: &TripleStore, g: GraphNameRef<'_>) -> Option<Vec<NamedN
             return None;
         }
     }
-    let node_shape = format!("{SH}NodeShape");
-    for (subject, object) in pairs(store, RDF_TYPE, g) {
-        if matches!(&object, Term::NamedNode(c) if c.as_str() == node_shape) && !note(subject) {
+    // By the object, so a graph of typed instances is not read through to
+    // find that none of them is a node shape.
+    let node_shape = NamedNode::new_unchecked(format!("{SH}NodeShape"));
+    for quad in store.store().quads_for_pattern(
+        None,
+        Some(NamedNodeRef::new_unchecked(RDF_TYPE)),
+        Some(TermRef::NamedNode(node_shape.as_ref())),
+        Some(g),
+    ) {
+        let Ok(quad) = quad else { continue };
+        if !note(quad.subject) {
             return None;
         }
     }

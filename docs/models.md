@@ -98,6 +98,7 @@ while `OTS_SEED_STANDARD_VOCABS_ENABLED` is on.
 
 - **Version graph IRI** — `{base-url}/data-model/{id}/version/{version}`. Models and vocabularies share this scheme; the entry's `kind` distinguishes them.
 - **Latest published endpoint** — `/api/models/{id}/latest/data` — content-negotiated RDF.
+- **Sub-graphs kept apart** — a download merges a version's sub-graphs into one graph. `?graphs=named` with `format=trig` (the default) or `format=nquads` writes each sub-graph as its own named graph, under the IRI the version lists it by; that keeps a base shapes graph and a [requirement profile](shacl.md#profiles-in-listings-and-downloads) on it, which state the same shape IRIs, apart. A version's record lists its profile graphs in `sub_graph_profiles`.
 - **Dereferenceable terms** — Individual terms resolve to a description via `/api/models/{id}/term` (for a SKOS concept this also pulls in the enclosing `skos:ConceptScheme`), and any stored IRI is content-negotiable at `/resource/<path>` (scoped to graphs the caller can read).
 
 ## Branches, merging & subgraphs
