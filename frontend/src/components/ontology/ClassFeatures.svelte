@@ -8,6 +8,13 @@
   import { renderPath } from '../../lib/shaclModel';
   import { shortenIRI } from '../../lib/rdf-utils';
   import { t } from 'svelte-i18n';
+  import { TriangleAlert } from 'lucide-svelte';
+  import AskMark from '../profiles/AskMark.svelte';
+  import AskLegend from '../profiles/AskLegend.svelte';
+  import {
+    asksOf, isPathExpression, pathText, profileName, samePath,
+    type Ask, type AskedPath, type Profile,
+  } from '../../lib/shaclProfiles';
 
   export let model: SchemaModel;
   export let details: ClassDetails;
@@ -16,6 +23,14 @@
   export let onOpenProperty: (_iri: string) => void = () => {};
   export let onOpenShape: (_iri: string) => void = () => {};
   export let onOpen: (_iri: string) => void = () => {};
+  /**
+   * The requirement profiles in scope. Each gets a column that marks, per
+   * property, whether the profile requires it, finds it relevant or does not
+   * ask for it. None: the tables are as they always were.
+   */
+  export let profiles: Profile[] = [];
+  /** The profile the pane is filtered to (its graph IRI): only what it asks. */
+  export let pickedProfile: string = '';
 
   // Inherited groups stay open while the whole pane fits on a screen or so.
   const OPEN_INHERITED_UP_TO = 12;
@@ -31,8 +46,57 @@
     return out;
   }
 
-  $: attrGroups = groups(details.attributes);
-  $: outGroups = groups(details.outgoing);
+  // ── Requirement profiles ────────────────────────────────────────────────
+  type Asks = Map<string, AskedPath>;
+  /** A path the profiles ask for that no table of the class shows. */
+  type ExtraPath = { path: string; label: string | null; inBase: boolean };
+
+  $: columns = profiles.filter(p => !p.withheld);
+  // A shape on a class holds for its subclasses, so the class is read with
+  // the classes it inherits from.
+  $: lineage = [classIri, ...details.ancestors];
+  $: asks = columns.map(p => asksOf(p, lineage)) as Asks[];
+  $: pickedAt = columns.findIndex(p => p.graph_iri === pickedProfile);
+  $: only = pickedAt >= 0 ? asks[pickedAt] : null;
+
+  const pathKey = (pc: { prop: { pathExpr?: unknown; path: string } }) =>
+    renderPath((pc.prop.pathExpr ?? pc.prop.path) as any, iri => `<${iri}>`);
+  /** What the profile at `i` asks of a predicate, or of a path expression. */
+  function askAt(all: Asks[], i: number, path: string, expression = false): Ask {
+    const a = expression
+      ? [...all[i].values()].find(x => isPathExpression(x.path) && samePath(x.path, path))
+      : all[i].get(path);
+    return a ? a.ask : 'none';
+  }
+
+  $: attributes = only ? details.attributes.filter(r => only.has(r.iri)) : details.attributes;
+  $: outgoing = only ? details.outgoing.filter(r => only.has(r.iri)) : details.outgoing;
+  $: pathConstraints = only
+    ? details.pathConstraints.filter(pc => askAt([only], 0, pathKey(pc), true) !== 'none')
+    : details.pathConstraints;
+
+  // What a profile asks for and no table shows: the class does not have it.
+  $: extras = extraPaths(only ? [only] : asks, details);
+  function extraPaths(all: Asks[], d: ClassDetails): ExtraPath[] {
+    const shown = new Set([...d.attributes, ...d.outgoing].map(r => r.iri));
+    const expressions = d.pathConstraints.map(pathKey);
+    const out = new Map<string, ExtraPath>();
+    for (const m of all) {
+      for (const a of m.values()) {
+        const there = isPathExpression(a.path)
+          ? expressions.some(e => samePath(e, a.path))
+          : shown.has(a.path);
+        if (there) continue;
+        const seen = out.get(a.path);
+        if (seen) seen.inBase = seen.inBase || a.inBase;
+        else out.set(a.path, { path: a.path, label: a.label, inBase: a.inBase });
+      }
+    }
+    return [...out.values()].sort((x, y) => (x.label || x.path).localeCompare(y.label || y.path));
+  }
+
+  $: attrGroups = groups(attributes);
+  $: outGroups = groups(outgoing);
   $: inheritedCount = [...details.attributes, ...details.outgoing].filter(r => r.origin !== classIri).length;
   $: openInherited = inheritedCount <= OPEN_INHERITED_UP_TO;
 
@@ -101,6 +165,7 @@
       <th scope="col">{relation ? $t('components.classAxiomPanel.colTarget') : $t('components.classAxiomPanel.colType')}</th>
       <th scope="col">{$t('components.classAxiomPanel.colCardinality')}</th>
       <th scope="col">{$t('components.classAxiomPanel.colSource')}</th>
+      {@render profileHeads()}
     </tr></thead>
     <tbody>
       {#each rows as r (r.iri)}
@@ -109,10 +174,27 @@
           <td>{#if relation}→ {/if}{@render facets(r)}</td>
           <td>{@render cardCell(r)}</td>
           <td>{@render sources(r)}</td>
+          {@render profileCells(asks, r.iri, false)}
         </tr>
       {/each}
     </tbody>
   </table>
+{/snippet}
+
+{#snippet profileHeads()}
+  {#each columns as p (p.graph_iri)}
+    <th scope="col" class="pf" class:picked={p.graph_iri === pickedProfile} title={p.graph_iri}>
+      <span class="pf-name">{profileName(p)}</span>
+    </th>
+  {/each}
+{/snippet}
+
+{#snippet profileCells(all: Asks[], path: string, expression: boolean)}
+  {#each columns as p, i (p.graph_iri)}
+    <td class="pf" class:picked={p.graph_iri === pickedProfile} data-profile={p.graph_iri}>
+      <AskMark ask={askAt(all, i, path, expression)} />
+    </td>
+  {/each}
 {/snippet}
 
 {#snippet grouped(gs: Group[], relation: boolean)}
@@ -130,21 +212,27 @@
   {/each}
 {/snippet}
 
-{#if details.attributes.length}
+{#if only && attributes.length + outgoing.length + pathConstraints.length + extras.length === 0}
+  <p class="cf-note">{$t('components.profiles.classPanel.asksNothing')}</p>
+{/if}
+
+{#if attributes.length}
   <section class="cf">
-    <h4>{$t('components.classAxiomPanel.attributes')} <span class="n">{details.attributes.length}</span></h4>
+    <h4>{$t('components.classAxiomPanel.attributes')} <span class="n">{attributes.length}</span></h4>
     {@render grouped(attrGroups, false)}
+    {#if columns.length}<AskLegend />{/if}
   </section>
 {/if}
 
-{#if details.outgoing.length || details.incoming.length}
+{#if outgoing.length || (!only && details.incoming.length)}
   <section class="cf">
-    <h4>{$t('components.classAxiomPanel.relations')} <span class="n">{details.outgoing.length + details.incoming.length}</span></h4>
-    {#if details.outgoing.length}
+    <h4>{$t('components.classAxiomPanel.relations')} <span class="n">{outgoing.length + (only ? 0 : details.incoming.length)}</span></h4>
+    {#if outgoing.length}
       <h5>{$t('components.classAxiomPanel.outgoing')}</h5>
       {@render grouped(outGroups, true)}
+      {#if columns.length && !attributes.length}<AskLegend />{/if}
     {/if}
-    {#if details.incoming.length}
+    {#if !only && details.incoming.length}
       <h5>{$t('components.classAxiomPanel.incoming')}</h5>
       <table class="cf-table">
         <thead><tr>
@@ -194,7 +282,7 @@
         </li>
       {/each}
     </ul>
-    {#if details.pathConstraints.length}
+    {#if pathConstraints.length}
       <h5>{$t('components.classAxiomPanel.pathConstraints')}</h5>
       <table class="cf-table">
         <thead><tr>
@@ -202,9 +290,10 @@
           <th scope="col">{$t('components.classAxiomPanel.colType')}</th>
           <th scope="col">{$t('components.classAxiomPanel.colCardinality')}</th>
           <th scope="col">{$t('components.classAxiomPanel.colSource')}</th>
+          {@render profileHeads()}
         </tr></thead>
         <tbody>
-          {#each details.pathConstraints as pc}
+          {#each pathConstraints as pc}
             <tr>
               <td><code>{renderPath(pc.prop.pathExpr ?? pc.prop.path, curie)}</code>{#if pc.prop.name}<span class="muted"> — {pc.prop.name}</span>{/if}</td>
               <td>
@@ -220,11 +309,40 @@
                   {$t('components.classAxiomPanel.badgeShape')}: {shapeLabel(pc.shape)}
                 </button>
               </td>
+              {@render profileCells(asks, pathKey(pc), true)}
             </tr>
           {/each}
         </tbody>
       </table>
     {/if}
+  </section>
+{/if}
+
+{#if extras.length}
+  <section class="cf" data-testid="profile-extras">
+    <h4>{$t('components.profiles.classPanel.alsoAsked')} <span class="n">{extras.length}</span></h4>
+    <table class="cf-table">
+      <thead><tr>
+        <th scope="col">{$t('components.classAxiomPanel.colPath')}</th>
+        {@render profileHeads()}
+      </tr></thead>
+      <tbody>
+        {#each extras as x (x.path)}
+          <tr data-prop={x.path}>
+            <td>
+              <span class="link-like" title={x.path}>{x.label || pathText(x.path)}</span>
+              {#if x.label}<code class="curie">{pathText(x.path)}</code>{/if}
+              {#if !x.inBase}
+                <span class="cf-warn" role="note">
+                  <TriangleAlert size={12} /> {$t('components.profiles.classPanel.notOnClass')}
+                </span>
+              {/if}
+            </td>
+            {@render profileCells(asks, x.path, isPathExpression(x.path))}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
   </section>
 {/if}
 
@@ -258,6 +376,15 @@
   .badge.shape:hover { text-decoration: underline; }
   .badge.fn { background: #ecfeff; color: #0e7490; }
   .badge.inh { background: #fef3c7; color: #92400e; }
+  /* One narrow column per requirement profile. */
+  .cf-table th.pf, .cf-table td.pf { text-align: center; vertical-align: middle; padding-left: 0.2rem; padding-right: 0.2rem; }
+  .cf-table th.pf { max-width: 6.5rem; }
+  .pf-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.7rem; }
+  .cf-table .pf.picked { background: color-mix(in srgb, var(--brand-500) 10%, transparent); }
+  .cf-note { margin: 0.5rem 0 0; font-size: 0.78rem; color: var(--ink-500); }
+  .link-like { font-weight: 500; }
+  .cf-warn { display: flex; align-items: center; gap: 0.3rem; margin-top: 0.15rem; font-size: 0.72rem; color: #92400e; }
+  :global(:is([data-theme="dark"], .dark)) .cf-warn { color: #fcd34d; }
 
   :global(:is([data-theme="dark"], .dark)) .cf { background: var(--bg-soft); border-color: var(--line-soft); }
   :global(:is([data-theme="dark"], .dark)) .cf h4,

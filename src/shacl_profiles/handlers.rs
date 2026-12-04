@@ -1,12 +1,13 @@
-//! `GET /api/shacl/profiles` and
-//! `GET /api/datasets/{dataset_id}/profiles/completeness`.
+//! `GET /api/shacl/profiles`,
+//! `GET /api/datasets/{dataset_id}/profiles/completeness` and
+//! `GET /api/datasets/{dataset_id}/profiles/instance`.
 
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
-use oxigraph::model::NamedNode;
+use oxigraph::model::{BlankNode, NamedNode, NamedOrBlankNode};
 use serde::{Deserialize, Serialize};
 
-use super::completeness::{self, Completeness};
+use super::completeness::{self, Completeness, InstanceClass};
 use super::content::{self, ClassEntry, Finding, View};
 use super::{dataset_scope, listed, reads, version_scope, InScope, Listed};
 use crate::auth::middleware::AuthenticatedUser;
@@ -28,6 +29,9 @@ pub struct ProfilesQuery {
     pub version: Option<String>,
     pub align: Option<String>,
     pub lang: Option<String>,
+    /// `true`: each class also lists the paths its base shape states that
+    /// the profile does not ask for.
+    pub unasked: Option<String>,
 }
 
 /// A requirement profile, read against its base.
@@ -81,6 +85,7 @@ pub async fn list_profiles(
     let user = user.map(|Extension(u)| u);
     let lang = language(q.lang.as_deref());
     let align = alignment_asked(q.align.as_deref())?;
+    let unasked = flag(q.unasked.as_deref(), "unasked")?;
     let reader = read_scope(&state, user.as_ref())?;
 
     let dataset_id = q.dataset.filter(|s| !s.is_empty());
@@ -145,7 +150,7 @@ pub async fn list_profiles(
     let alignment = align.then(|| completeness::alignment_graphs(&state.store, &scope.term_graphs));
     let profiles = listed(&state, &scope, &reads(&state, &reader), None)
         .iter()
-        .map(|l| entry(&state, l, &scope, &lang, alignment.as_deref()))
+        .map(|l| entry(&state, l, &scope, &lang, alignment.as_deref(), unasked))
         .collect();
     Ok(Json(ProfilesResponse {
         dataset,
@@ -161,6 +166,7 @@ fn entry(
     scope: &InScope,
     lang: &str,
     alignment: Option<&[String]>,
+    unasked: bool,
 ) -> ProfileEntry {
     let meta = content::metadata(&state.store, &listed.graph, lang);
     let (classes, findings) = if listed.withheld {
@@ -174,7 +180,10 @@ fn entry(
             lang,
             alignment,
         };
-        (content::class_entries(&resolved, &view), resolved.findings)
+        (
+            content::class_entries(&resolved, &view, unasked),
+            resolved.findings,
+        )
     };
     ProfileEntry {
         graph_iri: listed.graph.clone(),
@@ -280,39 +289,7 @@ pub async fn completeness(
         ));
     }
 
-    // The data: the dataset's graphs the caller may read, less the stored
-    // validation reports and statement-provenance annotations, as a
-    // validation run reads them, and the model version it conforms to, for
-    // the class hierarchy.
-    let entries = state
-        .auth_db
-        .list_dataset_graph_entries(&dataset_id)
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-    let mut data_graphs: Vec<String> = Vec::new();
-    let mut partial = false;
-    for e in entries {
-        if e.graph_iri.starts_with("urn:system:reports:")
-            || crate::provenance::is_any_statement_provenance_graph(&e.graph_iri)
-        {
-            continue;
-        }
-        if reader.may_read_graph(&e.graph_iri) {
-            data_graphs.push(e.graph_iri);
-        } else {
-            partial = true;
-        }
-    }
-    for g in crate::conformance::model_graphs_for_dataset(
-        &state.store,
-        &state.auth_db,
-        &state.base_url,
-        &dataset,
-        uid,
-    ) {
-        if !data_graphs.contains(&g) {
-            data_graphs.push(g);
-        }
-    }
+    let (data_graphs, partial) = data_graphs(&state, &dataset, &reader, uid)?;
 
     let meta = content::metadata(&state.store, &found.graph, &lang);
     let label_graphs = label_graphs(&found, &scope);
@@ -367,7 +344,187 @@ pub async fn completeness(
     }))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct InstanceQuery {
+    pub instance: Option<String>,
+    pub align: Option<String>,
+    pub lang: Option<String>,
+}
+
+/// How one instance stands against one requirement profile.
+#[derive(Debug, Serialize)]
+pub struct InstanceProfile {
+    pub profile: String,
+    pub title: Option<String>,
+    pub profile_of: Vec<String>,
+    /// A base of the profile is not the caller's to read: it was not read
+    /// against the instance.
+    pub withheld: bool,
+    /// The instance misses no required value of the profile. `null`: the
+    /// profile is not about this instance, or is withheld.
+    pub complete: Option<bool>,
+    /// The classes of the profile the instance belongs to, each with its
+    /// paths. Empty: the profile is not about this instance.
+    pub classes: Vec<InstanceClass>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct InstanceResponse {
+    pub dataset: String,
+    pub instance: String,
+    /// The dataset holds graphs the caller may not read: the instance was
+    /// read in the graphs they may.
+    pub partial: bool,
+    pub profiles: Vec<InstanceProfile>,
+}
+
+/// GET /api/datasets/{dataset_id}/profiles/instance?instance=<iri>
+///
+/// How one instance stands against every requirement profile of the
+/// dataset: per profile, the classes of it the instance belongs to and, per
+/// path, whether the instance has it filled. The answer the completeness
+/// counts give for that instance, read from its own statements: its cost
+/// follows the instance and not the size of the dataset. Like the counts it
+/// is no validation run and records nothing.
+///
+/// `instance` is an IRI, or `_:label` for a blank node as the completeness
+/// list names one. An instance the readable graphs say nothing of belongs to
+/// no class, so every profile answers with no classes. A profile whose base
+/// the caller may not read is listed as `withheld`.
+pub async fn instance_profiles(
+    State(state): State<AppState>,
+    user: Option<Extension<AuthenticatedUser>>,
+    Path(dataset_id): Path<String>,
+    Query(q): Query<InstanceQuery>,
+) -> Result<Json<InstanceResponse>, AppError> {
+    let user = user.map(|Extension(u)| u);
+    let lang = language(q.lang.as_deref());
+    let align = alignment_asked(q.align.as_deref())?;
+    let dataset = visible_dataset(&state, &dataset_id, user.as_ref())?;
+
+    let named = q
+        .instance
+        .filter(|i| !i.trim().is_empty())
+        .ok_or_else(|| AppError::BadRequest("`instance=<iri>` is required.".to_string()))?;
+    let node: NamedOrBlankNode = match named.strip_prefix("_:") {
+        Some(label) => BlankNode::new(label).map(NamedOrBlankNode::from).ok(),
+        None => NamedNode::new(named.as_str())
+            .map(NamedOrBlankNode::from)
+            .ok(),
+    }
+    .ok_or_else(|| {
+        AppError::BadRequest(
+            "`instance` is not an absolute IRI, nor a blank node as `_:label`.".to_string(),
+        )
+    })?;
+
+    let reader = read_scope(&state, user.as_ref())?;
+    let uid = user.as_ref().map(|u| u.user_id.as_str());
+    let scope = dataset_scope(&state, &dataset, &reader, uid);
+    let found = listed(&state, &scope, &reads(&state, &reader), None);
+    let (data_graphs, partial) = data_graphs(&state, &dataset, &reader, uid)?;
+    let alignment = align.then(|| completeness::alignment_graphs(&state.store, &scope.term_graphs));
+
+    // What is read per profile, settled before leaving the async worker.
+    struct Asked {
+        listed: Listed,
+        title: Option<String>,
+        label_graphs: Vec<String>,
+    }
+    let asked: Vec<Asked> = found
+        .into_iter()
+        .map(|l| Asked {
+            title: content::metadata(&state.store, &l.graph, &lang).title,
+            label_graphs: label_graphs(&l, &scope),
+            listed: l,
+        })
+        .collect();
+
+    let worker = state.clone();
+    let profiles = tokio::task::spawn_blocking(move || {
+        let store = &worker.store;
+        asked
+            .into_iter()
+            .map(|a| {
+                let classes = if a.listed.withheld {
+                    Vec::new()
+                } else {
+                    let resolved = content::resolve(store, &a.listed.graph, &a.listed.bases);
+                    let view = View {
+                        store,
+                        label_graphs: &a.label_graphs,
+                        lang: &lang,
+                        alignment: alignment.as_deref(),
+                    };
+                    completeness::for_instance(store, &resolved, &view, &data_graphs, &node)?
+                };
+                Ok(InstanceProfile {
+                    complete: (!classes.is_empty()).then(|| classes.iter().all(|c| c.complete)),
+                    profile: a.listed.graph,
+                    title: a.title,
+                    profile_of: a.listed.profile_of,
+                    withheld: a.listed.withheld,
+                    classes,
+                })
+            })
+            .collect::<Result<Vec<InstanceProfile>, String>>()
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?
+    .map_err(AppError::Internal)?;
+
+    Ok(Json(InstanceResponse {
+        dataset: dataset_id,
+        instance: named,
+        partial,
+        profiles,
+    }))
+}
+
 // ── Shared ───────────────────────────────────────────────────────────────────
+
+/// The data a profile is counted over: the dataset's graphs the caller may
+/// read, less the stored validation reports and statement-provenance
+/// annotations, as a validation run reads them, and the model version it
+/// conforms to, for the class hierarchy. With them: whether the dataset
+/// holds a graph the caller may not read.
+fn data_graphs(
+    state: &AppState,
+    dataset: &Dataset,
+    reader: &ReadScope,
+    user_id: Option<&str>,
+) -> Result<(Vec<String>, bool), AppError> {
+    let entries = state
+        .auth_db
+        .list_dataset_graph_entries(&dataset.id)
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    let mut graphs: Vec<String> = Vec::new();
+    let mut partial = false;
+    for e in entries {
+        if e.graph_iri.starts_with("urn:system:reports:")
+            || crate::provenance::is_any_statement_provenance_graph(&e.graph_iri)
+        {
+            continue;
+        }
+        if reader.may_read_graph(&e.graph_iri) {
+            graphs.push(e.graph_iri);
+        } else {
+            partial = true;
+        }
+    }
+    for g in crate::conformance::model_graphs_for_dataset(
+        &state.store,
+        &state.auth_db,
+        &state.base_url,
+        dataset,
+        user_id,
+    ) {
+        if !graphs.contains(&g) {
+            graphs.push(g);
+        }
+    }
+    Ok((graphs, partial))
+}
 
 /// The dataset `id`, when the caller may see it. A dataset they may not see
 /// answers as one that does not exist.
@@ -418,6 +575,17 @@ fn alignment_asked(align: Option<&str>) -> Result<bool, AppError> {
         Some("skos") => Ok(true),
         Some(other) => Err(AppError::BadRequest(format!(
             "Unknown `align` value '{other}': the one supported is `skos`."
+        ))),
+    }
+}
+
+/// A yes-or-no parameter: absent or `false` is no, `true` is yes.
+fn flag(value: Option<&str>, name: &str) -> Result<bool, AppError> {
+    match value.map(str::trim) {
+        None | Some("") | Some("false") => Ok(false),
+        Some("true") => Ok(true),
+        Some(other) => Err(AppError::BadRequest(format!(
+            "Unknown `{name}` value '{other}': `true` or `false`."
         ))),
     }
 }

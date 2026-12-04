@@ -1211,7 +1211,10 @@
       "shexTileDesc": "Validate against a ShEx schema",
       "patchTile": "RDF Patch",
       "patchTileDesc": "Apply patches, browse the patch log",
-      "openShex": "ShEx validation"
+      "openShex": "ShEx validation",
+      "completeness": "Completeness",
+      "openProfileMatrix": "Properties by profile",
+      "completenessHint": "Per requirement profile: the share of required values that is filled, per class. Open a class for its properties and for the instances that miss a value."
     },
     "validation": {
       "title": "SHACL Validation",
@@ -2401,7 +2404,11 @@
       "dependents": "Used by {count} dataset(s)",
       "dependentBehind": "Pinned to an older version — latest published is {latest}",
       "dependentCurrent": "Pinned to the latest published version",
-      "versionFieldLabel": "Version"
+      "versionFieldLabel": "Version",
+      "openProfileMatrix": "Profiles",
+      "openProfileMatrixTitle": "Open the matrix of properties against the requirement profiles of this version",
+      "profileOfTitle": "Requirement profile on {base}",
+      "profileBadge": "profile"
     },
     "modelDiff": {
       "heading": "Diff:",
@@ -2489,7 +2496,9 @@
       "backToModel": "Back to Model",
       "version": "Version",
       "noVersions": "No versions found for this model.",
-      "loadFailed": "Failed to load model"
+      "loadFailed": "Failed to load model",
+      "profilesInVersion": "{count, plural, one {This version carries # requirement profile.} other {This version carries # requirement profiles.}}",
+      "openProfileMatrix": "Properties by profile"
     },
     "oAuthCallback": {
       "processing": "Processing login…",
@@ -3790,6 +3799,33 @@
       "allGraphs": "All graphs",
       "rowCount": "{shown} of {count} changes",
       "more": "Show more"
+    },
+    "profileMatrix": {
+      "title": "Properties by profile",
+      "crumbDatasets": "Datasets",
+      "crumbModels": "Models",
+      "colProperty": "Property",
+      "colIri": "Path",
+      "leadDataset": "For one class: its properties against the requirement profiles in scope for this dataset. Read a row to see which purpose needs a property; keep two profiles and show what all of them ask to see what they have in common.",
+      "leadModel": "For one class: its properties against the requirement profiles this model version carries. Read a row to see which purpose needs a property; keep two profiles and show what all of them ask to see what they have in common.",
+      "version": "Version {version}",
+      "noneDataset": "No requirement profile is in scope for this dataset.",
+      "noneModel": "This model version carries no requirement profile.",
+      "withheld": "{count, plural, one {# profile is left out: it builds} other {# profiles are left out: they build}} on a shape graph you may not read.",
+      "class": "Class",
+      "show": "Show",
+      "showAll": "All properties",
+      "showAsked": "Asked by at least one profile",
+      "showShared": "Asked by every profile shown",
+      "downloadCsv": "Download CSV",
+      "profiles": "Profiles",
+      "aboutClass": "Properties of {cls}",
+      "aboutShape": "Properties of shape {shape}",
+      "rowCount": "{shown} of {total} shown",
+      "noColumns": "Select at least one profile.",
+      "noRows": "No property matches this filter.",
+      "colAskedBy": "Asked by",
+      "askedBy": "{count} of {total}"
     }
   },
   "toast": {
@@ -5567,7 +5603,95 @@
       "showInstances": "Show what is typed with this",
       "conformingDatasets": "Datasets conforming to this model",
       "conformsToVersion": "version {version}",
-      "otherVersions": "also in {count, plural, one {# other version} other {# other versions}}"
+      "otherVersions": "also in {count, plural, one {# other version} other {# other versions}}",
+      "profilesLabel": "Requirement profiles",
+      "profileComplete": "complete",
+      "profileMissing": "missing"
+    },
+    "profiles": {
+      "ask": {
+        "required": "Required",
+        "optional": "Optional",
+        "none": "Not asked"
+      },
+      "picker": {
+        "label": "Profile",
+        "none": "No profile"
+      },
+      "classPanel": {
+        "pickerLabel": "Show what a profile asks",
+        "pickerNone": "All classes and properties",
+        "filtered": "{count, plural, one {# class} other {# classes}} with something this profile asks for. The other classes and properties are hidden.",
+        "unknownClasses": "The profile also asks about classes this model does not define:",
+        "asksNothing": "The chosen profile asks for none of the properties of this class.",
+        "alsoAsked": "Asked by a profile, not listed above",
+        "notOnClass": "Not a property of this class"
+      },
+      "effective": {
+        "conforms": "Conforms",
+        "doesNotConform": "Does not conform ({count})",
+        "nothingChecked": "Nothing was checked",
+        "withheld": "Not validated",
+        "base": "Base",
+        "elsewhere": "not a shape graph here",
+        "elsewhereTitle": "The profile names this graph as its base. It is not one of the shape graphs listed for this dataset.",
+        "baseWithheld": "A base you may not read",
+        "profilesOn": "Profiles on this base",
+        "profile": "Profile",
+        "fromModel": "from the model",
+        "fromModelTitle": "This profile comes with the model version the dataset conforms to."
+      },
+      "completeness": {
+        "partial": "Not every graph of this dataset is readable for you. The counts cover what you can read.",
+        "noClasses": "This profile names no class to count.",
+        "notCounted": "not counted",
+        "noInstances": "no instances",
+        "shareLabel": "{percent}% of the required values filled",
+        "nothingRequired": "{count, plural, one {# instance} other {# instances}}, nothing required",
+        "completeOf": "{complete} of {count} complete",
+        "colProperty": "Property",
+        "colAsk": "Asked",
+        "colFilled": "Filled",
+        "colMissing": "Missing",
+        "filledLabel": "Filled on {filled} of {count} instances",
+        "filledOf": "{filled} of {count}",
+        "hideMissing": "Hide",
+        "showMissing": "Show the {count, plural, one {# instance} other {# instances}}",
+        "noneMissing": "none",
+        "missingHead": "Instances without {property}: {from}–{to} of {total}",
+        "previous": "Previous",
+        "next": "Next",
+        "withheld": "Not counted. This profile builds on a shape graph you may not read."
+      },
+      "overlay": {
+        "tab": "Profile",
+        "tabTitle": "The profile next to the base it restricts",
+        "shapeNotInBase": "The base has no shape with this IRI, so this shape selects nothing.",
+        "noResolvableTarget": "The shape in the base has no target the store can resolve, so nothing is checked.",
+        "pathNotInBase": "The shape in the base has no property with this path.",
+        "minBelowBase": "Minimum {profile} is below the minimum {base} of the base; the base keeps asking {base}.",
+        "maxAboveBase": "Maximum {profile} is above the maximum {base} of the base; the base allows {base} at most.",
+        "lead": "This graph is a requirement profile",
+        "onBase": "on",
+        "explain": "It restates shapes of the base by the same IRI and narrows their cardinality. The cardinality and type of the base are shown for comparison; the minimum and maximum of the profile can be edited here.",
+        "parseError": "The Turtle does not parse, so the table has nothing to edit. Fix it in the source view.",
+        "empty": "This profile restates no shape yet.",
+        "about": "about",
+        "noEntries": "This shape restates no property.",
+        "colProperty": "Property",
+        "groupBase": "Base (read-only)",
+        "groupProfile": "This profile",
+        "colCardinality": "Cardinality",
+        "colType": "Type",
+        "colMin": "Min",
+        "colMax": "Max",
+        "colReads": "Reads as",
+        "pathFromBase": "path taken from the base",
+        "notInBase": "not in the base",
+        "baseUnknown": "not known yet; save to compare with the base",
+        "minFor": "Minimum count for {property}",
+        "maxFor": "Maximum count for {property}"
+      }
     }
   },
   "viewer": {

@@ -9,6 +9,8 @@
 //!   line up as findings;
 //! * `GET /api/datasets/{id}/profiles/completeness` counts how complete a
 //!   dataset is for one profile ([`completeness`]);
+//! * `GET /api/datasets/{id}/profiles/instance` says how one instance
+//!   stands against every profile of the dataset;
 //! * graph listings name the base of a profile graph (`profile_of`).
 //!
 //! All of it is a read, by the rule every other read follows: a caller sees

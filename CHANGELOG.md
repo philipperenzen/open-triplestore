@@ -71,6 +71,31 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sub-graph is written as its own named graph under the IRI the version lists
   it by, so a base and a profile that state the same shape IRIs stay apart.
   Without the parameter the download is the merged one it was.
+- **Requirement profiles in the interface.** The class panel of the model
+  viewer shows one column per profile next to the attributes and relations
+  of a class (required, optional, not asked), a picker above the class tree
+  narrows it to what one profile asks, and a property a profile asks for
+  that the class does not have is listed under it with a warning. On the
+  dataset page "Effective shapes" groups each profile under its base, with
+  the result of its unit in the report on screen ("Nothing was checked" shown
+  as such), and a new "Completeness" section has per profile a bar per class
+  for the share of required values filled, opening to the properties and to
+  the instances that miss a value, each a link to the triple browser. A new
+  "Properties by profile" view (`/datasets/{id}/profiles`,
+  `/models/{id}/profiles?version=`) has a row per property of a class and a
+  column per profile, and downloads as CSV. A shape graph that is a profile
+  opens in the shape graph editor as an overlay on its base: each entry next
+  to the base property it restricts, the profile's cardinality editable, the
+  findings inline. The "Model and data" card of the resource page says, per
+  profile, whether an instance is complete or which required properties are
+  missing. English and Dutch. A dataset or model without profiles looks as
+  it did. Two additive API changes carry these views:
+  `GET /api/datasets/{id}/profiles/instance?instance=<iri>` reads one node
+  against every profile of the dataset (`complete`, and `filled` per path),
+  and `GET /api/shacl/profiles` takes `unasked=true` to also list, per
+  class, the paths of the base shape the profile does not ask for (`unasked`;
+  the key is left out without the parameter). See
+  [SHACL](docs/shacl.md#profiles-in-the-interface).
 - **A validation that checked nothing says so.** A unit of a run whose shapes
   selected no focus node has `outcome: nothing_checked` and a `note`
   (`conforms` stays `true`, as it was). A stored run in which no shapes graph
