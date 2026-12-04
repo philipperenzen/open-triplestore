@@ -1263,6 +1263,14 @@ pub fn build_router(state: AppState, cors_origins: &str, trusted_cidrs: Vec<IpNe
             get(crate::conformance::get_dataset_conformance),
         )
         .route(
+            "/api/datasets/{dataset_id}/profiles/completeness",
+            get(crate::shacl_profiles::handlers::completeness),
+        )
+        .route(
+            "/api/shacl/profiles",
+            get(crate::shacl_profiles::handlers::list_profiles),
+        )
+        .route(
             "/api/datasets/{dataset_id}/provenance",
             get(crate::provenance::get_dataset_provenance),
         )

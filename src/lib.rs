@@ -76,6 +76,7 @@ pub mod secrets;
 pub mod seed_bundles;
 pub mod server;
 pub mod shacl;
+pub mod shacl_profiles;
 pub mod shacl_studio;
 pub mod shaclc;
 #[cfg(feature = "shex")]

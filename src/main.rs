@@ -58,6 +58,7 @@ mod secrets;
 mod seed_bundles;
 mod server;
 mod shacl;
+mod shacl_profiles;
 mod shacl_studio;
 // The server serves SHACL-C through `parse_request` and the store-level
 // serializers; `parse`, `Document::base` and the graph-level entry points are

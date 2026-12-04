@@ -22,8 +22,8 @@ use super::merge;
 use super::models::{
     ContentAttribution, CreateDataModelRequest, CreateDraftRequest, DataModelRecord,
     DataModelResponse, DataModelVersion, DataModelVersionResponse, DiffParams, PatchVersionRequest,
-    SubGraphActionRequest, UpdateDataModelRequest, UpdateVersionRequest, VersionDataParams,
-    VersionStatus,
+    SubGraphActionRequest, SubGraphProfile, UpdateDataModelRequest, UpdateVersionRequest,
+    VersionDataParams, VersionStatus,
 };
 use super::registry;
 use super::upload;
@@ -99,19 +99,50 @@ fn entry_attribution(
     Some(a)
 }
 
-/// A version record with the attribution of its content.
-fn version_response(state: &AppState, version: DataModelVersion) -> DataModelVersionResponse {
+/// A version record with the attribution of its content and, for `user`, its
+/// graphs that are requirement profiles.
+fn version_response(
+    state: &AppState,
+    parent: &DataModelRecord,
+    user: Option<&AuthenticatedUser>,
+    version: DataModelVersion,
+) -> DataModelVersionResponse {
     let attribution = registry::get_attribution(
         &state.store,
         &registry::version_record_iri(&state.base_url, &version.data_model_id, &version.version),
     )
     .map(|a| served_attribution(state, a));
     let facets = facets::stored_if_fresh(&state.store, &state.base_url, &version);
+    let sub_graph_profiles = sub_graph_profiles(state, parent, user, &version);
     DataModelVersionResponse {
         version,
         attribution,
         facets,
+        sub_graph_profiles,
     }
+}
+
+/// The graphs of `version` that are requirement profiles, each with its base.
+/// Which graph is a profile is read from the version's content, so a version
+/// whose content is withheld from `user` ([`ensure_servable`]) names none.
+fn sub_graph_profiles(
+    state: &AppState,
+    parent: &DataModelRecord,
+    user: Option<&AuthenticatedUser>,
+    version: &DataModelVersion,
+) -> Vec<SubGraphProfile> {
+    if ensure_servable(
+        state,
+        &version.data_model_id,
+        parent,
+        &version.version,
+        user,
+    )
+    .is_err()
+    {
+        return Vec::new();
+    }
+    crate::shacl_profiles::version_profile_of(state, user, version)
 }
 
 // ─── Who sees the authors of an entry ─────────────────────────────────────────
@@ -657,6 +688,7 @@ pub async fn list_versions(
                 .remove(&version.version)
                 .map(|a| served_attribution(&state, a)),
             facets: facets::stored_if_fresh(&state.store, &state.base_url, &version),
+            sub_graph_profiles: sub_graph_profiles(&state, &ontology, user.as_deref(), &version),
             version,
         })
         .collect();
@@ -701,7 +733,7 @@ pub async fn get_version(
             .await
             .map_err(|e| AppError::Internal(e.to_string()))?
     };
-    let mut response = version_response(&state, record);
+    let mut response = version_response(&state, &ontology, user.as_deref(), record);
     response.facets = counted.or(response.facets);
     Ok(Json(response))
 }
@@ -836,7 +868,7 @@ pub async fn update_version_notes(
     .map_err(AppError::from)?;
     let record = registry::get_version(&state.store, &state.base_url, &id, &ver)
         .ok_or_else(|| AppError::Internal("Failed to retrieve updated version".to_string()))?;
-    Ok(Json(version_response(&state, record)))
+    Ok(Json(version_response(&state, &parent, Some(&user), record)))
 }
 
 // ─── Version data download ────────────────────────────────────────────────────
@@ -884,6 +916,26 @@ pub async fn get_version_data(
         _ => "application/octet-stream",
     };
 
+    // `graphs=named` keeps the sub-graphs apart: each is written as its own
+    // named graph, under the IRI the version lists it by. The default merges
+    // them into one graph, as this route always has.
+    let named = match params.graphs.as_deref().map(str::trim) {
+        None | Some("") | Some("merged") => false,
+        Some("named") => true,
+        Some(other) => {
+            return Err(AppError::BadRequest(format!(
+                "Unknown `graphs` value '{other}': `merged` (the default) or `named`."
+            )))
+        }
+    };
+    if named && !matches!(format, RdfFormat::TriG | RdfFormat::NQuads) {
+        return Err(AppError::BadRequest(
+            "`graphs=named` needs a format that holds named graphs: `format=trig` or \
+             `format=nquads`."
+                .to_string(),
+        ));
+    }
+
     // Determine which graphs to dump: all of them, or the sub-graphs that
     // answer to the name given.
     let graphs_to_dump: Vec<String> = match params.graph.as_deref() {
@@ -926,7 +978,24 @@ pub async fn get_version_data(
     {
         output.extend_from_slice(pre.as_bytes());
     }
-    if graphs_to_dump.is_empty() {
+    if named {
+        // A version without sub-graphs has one graph: its own.
+        let graphs: Vec<(String, String)> = if graphs_to_dump.is_empty() {
+            vec![(record.graph_iri.clone(), record.graph_iri.clone())]
+        } else {
+            graphs_to_dump
+                .iter()
+                .map(|g| (g.clone(), g.clone()))
+                .collect()
+        };
+        let prefixes = state.prefix_registry.clone();
+        state
+            .store
+            .dump_graphs_with_prefixes_to_writer(&mut output, format, &graphs, &[], |ns| {
+                prefixes.declaration_for(ns)
+            })
+            .map_err(AppError::from)?;
+    } else if graphs_to_dump.is_empty() {
         // Dump the base graph
         let data = state
             .store
@@ -950,7 +1019,12 @@ pub async fn get_version_data(
         }
     }
 
-    let filename = format!("{}-{}.trig", id, ver);
+    let extension = if named && format == RdfFormat::NQuads {
+        "nq"
+    } else {
+        "trig"
+    };
+    let filename = format!("{id}-{ver}.{extension}");
     let content_disposition = format!("attachment; filename=\"{filename}\"");
     // Opaque content revision over the whole version, used for optimistic concurrency.
     let etag = format!(

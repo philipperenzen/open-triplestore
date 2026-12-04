@@ -51,17 +51,30 @@ impl ReadScope {
         };
         match user {
             Some(u) => Self::resolve(auth_db, &u.id, u.role.as_str(), u.is_admin()),
-            None => {
-                let graphs = crate::auth::acl::readable_graph_iris(auth_db, None)?;
-                Ok(Self {
-                    user_id: None,
-                    admin: false,
-                    orgs: Vec::new(),
-                    withheld: Self::withheld(auth_db, &graphs)?,
-                    graphs,
-                })
-            }
+            None => Self::anonymous(auth_db),
         }
+    }
+
+    /// The caller of a route that needs no token: the signed-in user, or
+    /// what anyone may read.
+    pub fn for_caller(auth_db: &AuthDb, user: Option<&AuthenticatedUser>) -> anyhow::Result<Self> {
+        match user {
+            Some(u) => Self::for_user(auth_db, u),
+            None => Self::anonymous(auth_db),
+        }
+    }
+
+    /// What anyone may read: public datasets, public grants, public Library
+    /// entries.
+    fn anonymous(auth_db: &AuthDb) -> anyhow::Result<Self> {
+        let graphs = crate::auth::acl::readable_graph_iris(auth_db, None)?;
+        Ok(Self {
+            user_id: None,
+            admin: false,
+            orgs: Vec::new(),
+            withheld: Self::withheld(auth_db, &graphs)?,
+            graphs,
+        })
     }
 
     fn resolve(auth_db: &AuthDb, user_id: &str, role: &str, admin: bool) -> anyhow::Result<Self> {

@@ -4852,17 +4852,34 @@ pub async fn list_dataset_graphs(
     let entries = db
         .list_dataset_graph_entries(&dataset_id)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    let graphs: Vec<serde_json::Value> = entries
+    let entries: Vec<_> = entries
         .into_iter()
         .filter(|e| can_see_private || !e.private)
+        .collect();
+    // A shapes graph that is a requirement profile names the graphs of its
+    // base (`profile_of`). Its role stays `shapes`; every other entry is as it
+    // was.
+    let shapes: Vec<String> = entries
+        .iter()
+        .filter(|e| matches!(e.graph_role, Some(crate::auth::models::GraphKind::Shapes)))
+        .map(|e| e.graph_iri.clone())
+        .collect();
+    let mut profile_of =
+        crate::shacl_profiles::dataset_profile_of(&state, &dataset, user.as_deref(), &shapes);
+    let graphs: Vec<serde_json::Value> = entries
+        .into_iter()
         .map(|e| {
             let triple_count = state.store.graph_count_cached(Some(&e.graph_iri));
-            serde_json::json!({
+            let mut entry = serde_json::json!({
                 "graph_iri": e.graph_iri,
                 "graph_role": e.graph_role.map(|r| r.as_str()),
                 "private": e.private,
                 "triple_count": triple_count,
-            })
+            });
+            if let Some(bases) = profile_of.remove(&e.graph_iri) {
+                entry["profile_of"] = serde_json::json!(bases);
+            }
+            entry
         })
         .collect();
 

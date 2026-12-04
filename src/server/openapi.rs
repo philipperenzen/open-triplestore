@@ -196,6 +196,7 @@ minted at `POST /api/auth/tokens`. Send it as `Authorization: Bearer <token>`.",
             crate::data_models::models::DataModelVersion,
             crate::data_models::models::VersionStatus,
             crate::data_models::models::SubGraphStatus,
+            crate::data_models::models::SubGraphProfile,
             crate::data_models::models::ContentAttribution,
             crate::data_models::models::LicenseRef,
         )
@@ -947,7 +948,12 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
                 o(
                     "Datasets",
                     "List dataset graphs",
-                    "Named graphs registered to the dataset.",
+                    "Named graphs registered to the dataset, each as `{graph_iri, graph_role, \
+                     private, triple_count}`. A shapes graph that is a requirement profile (it \
+                     restates shapes of a base and says which of its properties one use of the \
+                     data needs) also has `profile_of`: the graphs of its base, an empty list \
+                     when the caller may not read them. Its `graph_role` stays `shapes`; every \
+                     other entry is unchanged.",
                     vec![],
                     vec![("200", "Array of graph entries")],
                     false,
@@ -1100,6 +1106,80 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
             "Which graphs of the dataset play which role, which model versions and shape graphs it declares conformance to (`dct:conformsTo`), and the graphs reasoning reads and the shapes validation applies as a result. A graph some dataset holds as private is named only to who may read it by the `/sparql` rule (its dataset's writers, graph-ACL readers, admins): for anyone else it is left out of `graphs`, `shape_graphs`, `reasoning_sources` and `validation_shapes`.",
             vec![], vec![("200", "Conformance layer JSON"), ("404", "Dataset not found or not visible")], false)),
     ]);
+    mount(
+        paths,
+        "/api/datasets/:dataset_id/profiles/completeness",
+        vec![(
+            M::Get,
+            o(
+                "Datasets",
+                "Completeness for a requirement profile",
+                "How complete the dataset is for one requirement profile: per class of the \
+                 profile the number of instances (subclasses included) and how many miss no \
+                 required value (`complete`), per path whether it is `required` (the profile's \
+                 `sh:minCount` is 1 or more) and how many instances have it `filled` (at least \
+                 `min` values; at least one for a path with `sh:minCount 0`, which is relevant \
+                 and never required), and in `missing` a page of the instances that miss a \
+                 required value, each with the paths it misses. A shape whose target names no \
+                 class is listed with `class: null` and not counted. A count, not a validation \
+                 run: it records nothing and changes no status. `profile` is the graph IRI of a \
+                 profile `GET /api/shacl/profiles?dataset=` lists for the caller; any other \
+                 graph answers 404. The counts cover the dataset graphs the caller may read \
+                 (`partial: true` when that is not all of them) and the graphs of the model \
+                 version the dataset conforms to. With `align=skos`, a class or property that \
+                 a model graph in scope links to the profile's term with `skos:exactMatch`, \
+                 `skos:closeMatch`, `owl:sameAs`, `owl:equivalentProperty` or \
+                 `owl:equivalentClass` counts for it, and is reported under `aligned` with the \
+                 link (`via`) and what it filled; `skos:relatedMatch`, `skos:broadMatch` and \
+                 `skos:narrowMatch` are never followed. Validation does not use alignment.",
+                vec![
+                    qp("profile", true, "Graph IRI of the profile"),
+                    qp("class", false, "List only instances of this class (IRI)"),
+                    qp(
+                        "path",
+                        false,
+                        "List only instances that miss this path (as `path` names it)",
+                    ),
+                    qp(
+                        "limit",
+                        false,
+                        "Page size of `missing.items` (default 50, max 500)",
+                    ),
+                    qp(
+                        "offset",
+                        false,
+                        "Instances to skip in `missing.items` (default 0)",
+                    ),
+                    qp("align", false, "`skos`: count aligned terms too"),
+                    qp(
+                        "lang",
+                        false,
+                        "Language of labels and titles (default `en`)",
+                    ),
+                ],
+                vec![
+                    (
+                        "200",
+                        "`{dataset, profile, title, profile_of, partial, classes: [{class, \
+                         shape, label, instances, complete, properties: [{path, label, min, \
+                         required, filled}]}], missing: {total, limit, offset, items: \
+                         [{instance, class, shape, paths}]}}`",
+                    ),
+                    (
+                        "400",
+                        "`profile` missing or no IRI, or an unknown `align` value",
+                    ),
+                    ("403", "A base of the profile is not the caller's to read"),
+                    (
+                        "404",
+                        "Dataset not found or not visible, or `profile` is not a profile of it \
+                         the caller may read",
+                    ),
+                ],
+                false,
+            ),
+        )],
+    );
     mount(paths, "/api/datasets/:dataset_id/provenance", vec![
         (M::Get, o("Datasets", "PROV-O provenance",
             "The dataset's provenance trail as one PROV-O document in Turtle: the dataset and its graphs as entities, the commits that changed them as activities, their agents, and the dataset's versions. Graph-level, not per triple. It covers the graphs the caller may read and the commits that touched them, and names the agent of a commit or a version only for OTS_ACTOR_VISIBILITY's audience (default `writers`: accounts that may write the dataset); the dataset's owner is always named.",
@@ -2164,6 +2244,81 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
                  summary with `report: null` and `report_withheld: true`.",
                 vec![],
                 vec![("200", "Run details"), ("404", "Not found")],
+                false,
+            ),
+        )],
+    );
+    mount(
+        paths,
+        "/api/shacl/profiles",
+        vec![(
+            M::Get,
+            o(
+                "Validation",
+                "List requirement profiles",
+                "The requirement profiles of a dataset (`dataset=`) or of a model version \
+                 (`model=`, with `version=`; the latest published one when left out). A \
+                 requirement profile is a shapes graph that restates node shapes of a base \
+                 shapes graph by the same IRI and gives them property shapes with a path and a \
+                 cardinality: `sh:minCount` 1 or more is required, `sh:minCount 0` is relevant \
+                 and not required. It is recognised by its content (`owl:imports` of a shapes \
+                 graph, `prof:isProfileOf`, or shapes it restates), never by its name. For a \
+                 dataset the profiles are looked for among its shapes graphs (`source: \
+                 \"dataset\"`) and the graphs of the model version it conforms to (`source: \
+                 \"model\"`). Each profile comes with its title, description and version, the \
+                 graphs of its base (`profile_of`) and what it asks for, read against the base: \
+                 per class the paths, each with `min`, `max`, `required`, whether the base \
+                 shape lists it (`in_base`) and the base's own `min`, `max`, `datatype` and \
+                 `node_kind`. The class is the one the shape's target names (`sh:targetClass`, \
+                 an implicit class shape, or a SPARQL target of the form `?this <predicate> \
+                 <Class>`, then with `class_predicate`); for any other target `class` is null \
+                 and the shape IRI is given: a class is never guessed. `path` is the predicate \
+                 IRI, or the path in SPARQL syntax when it is not a single predicate. \
+                 `findings` lists what does not line up with the base, by `code`: \
+                 `shape_not_in_base`, `path_not_in_base`, `min_count_below_base`, \
+                 `max_count_above_base`, `no_resolvable_target`. A graph the caller may not \
+                 read is not listed; a profile whose base they may not read is listed with \
+                 `withheld: true` and empty `profile_of`, `classes` and `findings`. With \
+                 `align=skos`, the terms a model graph in scope links to a profile's class or \
+                 path with `skos:exactMatch`, `skos:closeMatch`, `owl:sameAs`, \
+                 `owl:equivalentProperty` or `owl:equivalentClass` are given under `aligned`, \
+                 each with the link (`via`); `skos:relatedMatch`, `skos:broadMatch` and \
+                 `skos:narrowMatch` are never followed. Alignment is for display and for the \
+                 completeness count; validation does not use it.",
+                vec![
+                    qp("dataset", false, "Dataset id (this or `model`)"),
+                    qp("model", false, "Model id (this or `dataset`)"),
+                    qp(
+                        "version",
+                        false,
+                        "Model version (default: latest published)",
+                    ),
+                    qp("align", false, "`skos`: give aligned terms"),
+                    qp(
+                        "lang",
+                        false,
+                        "Language of labels and titles (default `en`)",
+                    ),
+                ],
+                vec![
+                    (
+                        "200",
+                        "`{dataset | model, version, profiles: [{graph_iri, title, description, \
+                         version, source, profile_of, withheld, classes: [{class, shape, label, \
+                         properties: [{path, label, min, max, required, in_base, base: {min, \
+                         max, datatype, node_kind}}]}], findings: [{code, shape, path, \
+                         message}]}]}`",
+                    ),
+                    (
+                        "400",
+                        "Neither or both of `dataset` and `model`, or an unknown `align`",
+                    ),
+                    (
+                        "403",
+                        "The version's content is withheld (no altered copies)",
+                    ),
+                    ("404", "Dataset, model or version not found or not visible"),
+                ],
                 false,
             ),
         )],
@@ -4579,6 +4734,36 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
         of a version whose record allows no altered copies is refused (403). A seed bundle's \
         model can carry a record too (`[data_models.license]`). An entry's record describes its \
         latest published version's content.";
+    const PROFILE_NOTE: &str = "`sub_graph_profiles` lists the graphs of the version that are \
+        requirement profiles (shapes that restate shapes of a base and say which of its \
+        properties one use of the data needs), each as `{graph_iri, profile_of}` with the graphs \
+        of its base; it is left out for a version without one, and `sub_graphs` is unchanged.";
+    const NAMED_GRAPHS_NOTE: &str = "By default the sub-graphs are merged into one graph. With \
+        `graphs=named` and a format that holds named graphs (`format=trig`, the default, or \
+        `format=nquads`), each sub-graph is written as its own named graph, under the IRI the \
+        version lists it by in `sub_graphs` (a version without sub-graphs: its own graph IRI), \
+        so a base shapes graph and a requirement profile that state the same shape IRIs stay \
+        apart; with another format it answers 400.";
+    /// The query parameters of a version download.
+    fn download_params() -> Vec<Parameter> {
+        vec![
+            qp(
+                "graph",
+                false,
+                "Only the sub-graph(s) answering to this name or IRI (default: all)",
+            ),
+            qp(
+                "format",
+                false,
+                "`trig` (default), `turtle`, `ntriples` or `nquads`",
+            ),
+            qp(
+                "graphs",
+                false,
+                "`merged` (default): one graph. `named`: each sub-graph as its own named graph",
+            ),
+        ]
+    }
     const DOWNLOAD_NOTE: &str = "For content with a licence record, `Link` headers name its \
         licence(s) (rel=license), source (rel=via) and full notice (rel=describedby), and the \
         body starts with the bundled file's header as `#` comments, then a line saying whether \
@@ -4846,9 +5031,15 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                 o(
                     tag,
                     &format!("Download latest data ({tag})"),
-                    &format!("RDF data of the latest published version. {DOWNLOAD_NOTE}"),
-                    vec![],
-                    vec![("200", "RDF data")],
+                    &format!(
+                        "RDF data of the latest published version. {NAMED_GRAPHS_NOTE} \
+                         {DOWNLOAD_NOTE}"
+                    ),
+                    download_params(),
+                    vec![
+                        ("200", "RDF data"),
+                        ("400", "`graphs=named` with a format without named graphs"),
+                    ],
                     false,
                 ),
             )],
@@ -4862,7 +5053,10 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                     o(
                         tag,
                         &format!("List versions ({tag})"),
-                        &format!("Version snapshots of the entry. {ACTOR_NOTE} {ATTRIBUTION_NOTE}"),
+                        &format!(
+                            "Version snapshots of the entry. {ACTOR_NOTE} {ATTRIBUTION_NOTE} \
+                             {PROFILE_NOTE}"
+                        ),
                         vec![],
                         vec![],
                         false,
@@ -4898,7 +5092,10 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                     o(
                         tag,
                         &format!("Get version ({tag})"),
-                        &format!("Metadata for one version. {ACTOR_NOTE} {ATTRIBUTION_NOTE}"),
+                        &format!(
+                            "Metadata for one version. {ACTOR_NOTE} {ATTRIBUTION_NOTE} \
+                             {PROFILE_NOTE}"
+                        ),
                         vec![],
                         vec![("404", "Not found")],
                         false,
@@ -4964,9 +5161,15 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                     o(
                         tag,
                         &format!("Download version data ({tag})"),
-                        &format!("RDF data captured in this version. {DOWNLOAD_NOTE}"),
-                        vec![],
-                        vec![("200", "RDF data")],
+                        &format!(
+                            "RDF data captured in this version. {NAMED_GRAPHS_NOTE} \
+                             {DOWNLOAD_NOTE}"
+                        ),
+                        download_params(),
+                        vec![
+                            ("200", "RDF data"),
+                            ("400", "`graphs=named` with a format without named graphs"),
+                        ],
                         false,
                     ),
                 ),

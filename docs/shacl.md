@@ -537,6 +537,197 @@ base, the run writes no report graph and clears the last one; a base in the
 model version the dataset conforms to makes the report graph private
 instead, as that model's graphs do for any run.
 
+### Listing profiles
+
+`GET /api/shacl/profiles` gives the profiles in one scope, each read against
+its base, so a client can show what a profile asks for without reading the
+shapes itself:
+
+```bash
+# The profiles of a dataset: among its shapes graphs, and the graphs of the
+# model version it conforms to
+curl "http://localhost:7878/api/shacl/profiles?dataset=bridges"
+
+# The profiles of a model version (no version: the latest published one)
+curl "http://localhost:7878/api/shacl/profiles?model=m1&version=1.0"
+```
+
+```json
+{ "dataset": "bridges",
+  "profiles": [
+    { "graph_iri": "http://example.org/shapes/profile/asset-list",
+      "title": "Asset list", "description": null, "version": "1.2",
+      "source": "dataset",
+      "profile_of": ["http://example.org/shapes/base"],
+      "withheld": false,
+      "classes": [
+        { "class": "http://example.org/def/Bridge",
+          "shape": "http://example.org/shapes/base#Bridge",
+          "label": "Bridge",
+          "properties": [
+            { "path": "http://example.org/def/length", "label": null,
+              "min": 0, "max": null, "required": false, "in_base": false,
+              "base": null },
+            { "path": "http://example.org/def/name", "label": "name",
+              "min": 1, "max": null, "required": true, "in_base": true,
+              "base": { "min": null, "max": 1,
+                        "datatype": "http://www.w3.org/2001/XMLSchema#string",
+                        "node_kind": null } } ] } ],
+      "findings": [
+        { "code": "path_not_in_base",
+          "shape": "http://example.org/shapes/base#Bridge",
+          "path": "http://example.org/def/length",
+          "message": "The base shape does not list this path." } ] } ] }
+```
+
+- `title`, `description` and `version` are what the profile graph says of
+  itself (`dct:title` or `rdfs:label`, `dct:description` or `rdfs:comment`,
+  `owl:versionInfo`), `null` when it does not. `lang=` picks the language of
+  titles and labels (default `en`).
+- `source` is `dataset` for a shapes graph of the dataset and `model` for a
+  graph of a model version. `profile_of` is the base the profile names or
+  restates.
+- `classes` has one entry per shape and class. The **class** is the one the
+  shape's target names, in the profile or in its base: `sh:targetClass`, an
+  implicit class shape, or a SPARQL target whose query is the one pattern
+  `?this <predicate> <Class>` (then with `class_predicate`, the predicate
+  that is not `rdf:type` with its subclasses) or the path
+  `?this rdf:type/rdfs:subClassOf* <Class>`. For any other target `class` is
+  `null` and the shape is given by its IRI: a class is never guessed.
+- Per path: `min` and `max` are the profile's own `sh:minCount` and
+  `sh:maxCount`; `required` is `min` ≥ 1, so a path with `sh:minCount 0` is
+  listed as relevant and not required. `in_base` says whether the base shape
+  lists the path, and `base` gives the base's own `min`, `max`, `datatype`
+  and `node_kind` for it. `path` is the predicate IRI, or the path in SPARQL
+  syntax when it is not a single predicate. `label` is the `sh:name` of the
+  shape or property shape, else the `rdfs:label` or `skos:prefLabel` of the
+  class or property in the profile, its base or the model graphs in scope.
+- `findings` says what does not line up with the base:
+
+  | `code` | Meaning |
+  |---|---|
+  | `shape_not_in_base` | The profile states a node shape the base does not, and gives it no target: it selects no node. |
+  | `path_not_in_base` | The base shape does not list this path. |
+  | `min_count_below_base` | The profile's `sh:minCount` is lower than the base's, which still holds (`profile`, `base`: the two values). |
+  | `max_count_above_base` | The profile's `sh:maxCount` is higher than the base's, which still holds. |
+  | `no_resolvable_target` | The shape has no target, or none that names a class. |
+
+The route is a read like any other. It answers without a token for what
+anyone may read; a dataset or model the caller may not see is `404`; a graph
+they may not read is not listed; and a profile whose base they may not read
+is listed with `"withheld": true` and empty `profile_of`, `classes` and
+`findings`, so nothing of the base reaches them.
+
+### Completeness for a profile
+
+`GET /api/datasets/<id>/profiles/completeness?profile=<graph iri>` counts how
+complete the data is for one profile of the dataset:
+
+```bash
+curl "http://localhost:7878/api/datasets/bridges/profiles/completeness?profile=http%3A%2F%2Fexample.org%2Fshapes%2Fprofile%2Fasset-list"
+```
+
+```json
+{ "dataset": "bridges",
+  "profile": "http://example.org/shapes/profile/asset-list",
+  "title": "Asset list",
+  "profile_of": ["http://example.org/shapes/base"],
+  "partial": false,
+  "classes": [
+    { "class": "http://example.org/def/Bridge",
+      "shape": "http://example.org/shapes/base#Bridge", "label": "Bridge",
+      "instances": 4, "complete": 2,
+      "properties": [
+        { "path": "http://example.org/def/length", "label": null,
+          "min": 0, "required": false, "filled": 2 },
+        { "path": "http://example.org/def/name", "label": "name",
+          "min": 1, "required": true, "filled": 2 } ] } ],
+  "missing": {
+    "total": 2, "limit": 50, "offset": 0,
+    "items": [
+      { "instance": "http://example.org/id/south",
+        "class": "http://example.org/def/Bridge",
+        "shape": "http://example.org/shapes/base#Bridge",
+        "paths": ["http://example.org/def/name"] } ] } }
+```
+
+- `instances` counts the nodes of the class, subclasses included
+  (`rdfs:subClassOf` in the dataset's graphs and in the model version it
+  conforms to). `complete` counts those that miss no required value.
+- `filled` counts the instances with at least `min` values for the path, or
+  at least one for a path with `sh:minCount 0`.
+- `missing` is a page of the instances that have fewer values than a required
+  path asks for, each with the `paths` it misses, in the order of the
+  classes and then by IRI. `limit` (default 50, at most 500) and `offset`
+  page it; `class=` and `path=` narrow it to one class or to the instances
+  that miss one path. `total` is the number under those filters; the counts
+  per class do not change with them.
+- A shape whose target names no class is listed with `"class": null` and
+  `"instances": null`: nothing is counted for it.
+
+This is a count, not a validation run. It records no run, writes no report
+graph and changes no status, and it reads the values of the paths the
+profile lists and nothing else, so it stays fast on a large dataset: it says
+whether a value is there, not whether the value is valid. `POST …/validate`
+does that.
+
+The count covers the dataset graphs the caller may read; `"partial": true`
+says the dataset holds graphs they may not. `profile` must be a profile that
+`GET /api/shacl/profiles?dataset=<id>` lists for the caller; any other graph
+is `404`, and a profile whose base is not theirs to read is `403`.
+
+### Term alignment
+
+A profile can be written in other terms than the data: a profile on a
+reference model, data in a local model. With `align=skos`, both routes above
+let a class or a path of the profile match a class or property of the data
+that a model graph in scope links to it, in either direction, with one of:
+
+- `skos:exactMatch`, `skos:closeMatch`, `owl:sameAs`;
+- `owl:equivalentProperty` (properties) or `owl:equivalentClass` (classes).
+
+The model graphs in scope are the graphs of the model version (the one asked
+for, or the one the dataset conforms to) and the dataset's graphs with role
+`model`, `vocabulary` or `linkset`. Every aligned match is reported as one:
+
+```json
+{ "path": "http://example.org/def/name", "min": 1, "required": true,
+  "filled": 3,
+  "aligned": [ { "term": "http://example.org/local/naam",
+                 "via": "skos:closeMatch", "filled": 1 } ] }
+```
+
+`skos:relatedMatch`, `skos:broadMatch`, `skos:narrowMatch` and the
+`skos:broader` / `skos:narrower` hierarchy are never followed: a related,
+broader or narrower term is another term. Links are followed one step.
+Without `align=skos` nothing is aligned and no `aligned` key appears.
+
+Alignment is for display and for the completeness count. **Validation does
+not use it**: a validation run checks the data against the paths the shapes
+state.
+
+### Profiles in listings and downloads
+
+- `GET /api/datasets/<id>/graphs` gives a profile graph an additional
+  `profile_of`, the graphs of its base (an empty list when the caller may not
+  read them). Its `graph_role` stays `shapes`, and every other entry is
+  unchanged.
+- `GET /api/models/<id>/versions` and `…/versions/<ver>` list the graphs of a
+  version that are profiles in `sub_graph_profiles`, each as
+  `{ "graph_iri": …, "profile_of": [ … ] }`. The key is left out for a
+  version without a profile; `sub_graphs` is unchanged.
+- `GET /api/models/<id>/versions/<ver>/data` merges the sub-graphs of a
+  version into one graph. A base and a profile state the same shape IRIs, so
+  merged they cannot be told apart. `graphs=named` keeps them apart: with
+  `format=trig` (the default) or `format=nquads`, each sub-graph is written
+  as its own named graph, under the IRI the version lists it by. With another
+  format it answers `400`. Without the parameter the answer is the merged one
+  it always was.
+
+  ```bash
+  curl "http://localhost:7878/api/models/m1/versions/1.0/data?graphs=named&format=trig"
+  ```
+
 ---
 
 ## Validation on Write

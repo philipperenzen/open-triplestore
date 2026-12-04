@@ -213,6 +213,19 @@ pub struct DataModelVersionResponse {
     /// What the version holds, counted from its content; `null` while not
     /// counted yet.
     pub facets: Option<super::facets::ContentFacets>,
+    /// The graphs of the version that are requirement profiles, each with
+    /// the graphs of its base. Left out for a version without one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sub_graph_profiles: Vec<SubGraphProfile>,
+}
+
+/// A graph of a version that is a requirement profile: shapes that restate
+/// shapes of a base and say which of its properties are asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SubGraphProfile {
+    pub graph_iri: String,
+    /// The graphs it names or restates as its base.
+    pub profile_of: Vec<String>,
 }
 
 /// Version response with RDF kind detection metadata.
@@ -384,6 +397,9 @@ pub struct SubGraphActionRequest {
 pub struct VersionDataParams {
     pub graph: Option<String>,
     pub format: Option<String>,
+    /// `named`: with `format=trig` or `nquads`, each sub-graph is written as
+    /// its own named graph. `merged` (the default): one graph of them all.
+    pub graphs: Option<String>,
 }
 
 /// `DELETE /api/models/:id/versions/:ver?force=true` — `force` lets a
