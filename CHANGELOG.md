@@ -557,6 +557,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   retention checklist.
 
 ### Security
+- **Frontend dependency: DOMPurify 3.5.0.** With `SAFE_FOR_TEMPLATES`,
+  DOMPurify up to 3.4.18 could return markup in which a template expression
+  reassembles, through a nested `<form>`, when the sanitized output is parsed
+  again (GHSA-hrxw-jjj6-2g2j, high). The interface's own code sanitizes
+  translated strings against a fixed list of inline tags and does not set
+  that option. `package.json` now requires DOMPurify 3.5.0 or later; the
+  lockfile changes for this package only.
 - **`curve25519-dalek` and `calamine` updated for two published advisories.**
   `curve25519-dalek` 5.0.0 to 5.1.0 clears RUSTSEC-2026-0620: in its AVX-512
   backend, scalar multiplication on a point an attacker chose could return a
