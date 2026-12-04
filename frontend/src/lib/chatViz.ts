@@ -19,7 +19,7 @@ import { parseWktGeometry } from './ontology/valueType';
 import { graphResultsToElements } from './rdf-utils';
 import { resultsToViewerElements, type SelectResults } from './viewer/results';
 import type { ViewerElement } from './viewer/geometry';
-import type { ValidationReport } from './validationReport';
+import { validationVerdict, type ValidationReport, type ValidationUnitRow } from './validationReport';
 
 /** A visual the chat can draw for a result. `table` always applies. */
 export type VizKind = 'table' | 'bar' | 'line' | 'stat' | 'map' | 'graph' | 'shacl';
@@ -427,7 +427,18 @@ export interface ShaclIssue {
   shape: string;
 }
 
-export interface ShaclFindings { conforms: boolean | null; issues: ShaclIssue[] }
+export interface ShaclFindings {
+  conforms: boolean | null;
+  issues: ShaclIssue[];
+  /**
+   * The run checked nothing: no shape selected a node, so its `conforms` is
+   * not a pass. Only the platform's JSON report can say so (through its
+   * units); findings read from a result table never carry it.
+   */
+  nothingChecked?: boolean;
+  /** The report's units, for naming the profiles that checked nothing. */
+  units?: ValidationUnitRow[];
+}
 
 /** `sh:Violation` / `http://www.w3.org/ns/shacl#Violation` / `Violation` → `Violation`. */
 export function severityName(s: string): string {
@@ -514,7 +525,13 @@ export function shaclFromReport(report: ValidationReport | null | undefined): Sh
     message: String(r.message ?? ''),
     shape: String((r as Record<string, unknown>).source_shape ?? (r as Record<string, unknown>).shape ?? ''),
   }));
-  return { conforms: !!report.conforms, issues };
+  const units = report.units ?? [];
+  return {
+    conforms: !!report.conforms,
+    issues,
+    ...(validationVerdict(report) === 'nothing_checked' ? { nothingChecked: true } : {}),
+    ...(units.length ? { units } : {}),
+  };
 }
 
 export interface ShaclSummary {

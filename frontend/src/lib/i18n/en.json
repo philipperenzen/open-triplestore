@@ -2671,6 +2671,7 @@
       "showOnlyFailing": "Show only failing runs",
       "showWithViolations": "Show runs with violations",
       "totalViolations": "Total violations",
+      "showNothingChecked": "Show runs that checked nothing",
       "showNeverRan": "Show items that never ran",
       "recentRuns": "Recent runs",
       "item": "item",

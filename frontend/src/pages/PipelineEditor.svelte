@@ -23,7 +23,8 @@
   import { shortenIRI } from '../lib/rdf-utils.js';
   import ShaclStudioNav from '../components/ShaclStudioNav.svelte';
   import { isAuthenticated, authInitialized } from '../lib/stores.js';
-  import { toastError, toastSuccess } from '../lib/toast.ts';
+  import { toastError, toastSuccess, toastWarn } from '../lib/toast.ts';
+  import { runCheckedNothing } from '../lib/validationReport.js';
   import Select from '../components/Select.svelte';
 
   /** Pipeline id when editing; empty string when creating. */
@@ -458,7 +459,9 @@
     running = true;
     try {
       const run = await runPipeline(id);
-      toastSuccess(run.conforms ? $i18nT('pages.pipelineEditor.toastValidationPassed') : $i18nT('pages.pipelineEditor.toastViolationsFound', { values: { count: run.violation_count } }));
+      // A run in which no shape selected a node conforms and is not a pass.
+      if (runCheckedNothing(run)) toastWarn($i18nT('pages.validation.nothingCheckedHint'));
+      else toastSuccess(run.conforms ? $i18nT('pages.pipelineEditor.toastValidationPassed') : $i18nT('pages.pipelineEditor.toastViolationsFound', { values: { count: run.violation_count } }));
     } catch (e) {
       toastError(e.message);
     } finally {

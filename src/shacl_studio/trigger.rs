@@ -10,7 +10,8 @@
 //!   nodes pointing at those subjects (a `sh:class` or `sh:node` check on a
 //!   referring node depends on the node it refers to) — merged into the
 //!   pipeline's last report;
-//! * **in full** when it cannot: no earlier report to merge into, a row that
+//! * **in full** when it cannot: no earlier report to merge into (or one
+//!   that checked nothing: no shape selected a node), a row that
 //!   does not carry its quads, a change to the pipeline's shapes, shapes that
 //!   use SPARQL (a SPARQL constraint or target reaches what no focus set
 //!   bounds), a pipeline that infers, or more than
@@ -142,8 +143,13 @@ fn run_one(
         .next()
         .and_then(|r| studio.get_pipeline_run(&r.id).ok().flatten())
         .and_then(|r| r.report);
-    let incremental_focus = previous.as_ref().and_then(|_| {
-        if p.run_inference
+    let incremental_focus = previous.as_ref().and_then(|previous| {
+        // A report that checked nothing has nothing to merge into, and the
+        // merged report of an incremental run carries no units: it would read
+        // as a pass. Only a full run can say whether the shapes select a node
+        // now.
+        if previous.nothing_checked()
+            || p.run_inference
             || mine.iter().any(|r| {
                 r.scope != "graph"
                     || r.extent != Extent::Full

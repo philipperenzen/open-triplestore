@@ -2513,7 +2513,7 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
             o(
                 "Validation",
                 "Run a pipeline",
-                "Validates every target against the composed shape graphs and stores the run. The report carries the data it validated, so the caller must be able to read the pipeline's whole scope.",
+                "Validates every target against the composed shape graphs and stores the run (`?test=true`: validates without storing it). The report carries the data it validated, so the caller must be able to read the pipeline's whole scope. A run in which no shape of the shape graphs selected a node (a requirement profile composed without its base, shapes whose target classes the data does not use) carries `nothing_checked: true` next to its `conforms: true`, and `report.units` says so per shape graph: nothing was validated, which is not a pass. The key is absent from a run that checked something.",
                 vec![],
                 vec![
                     ("200", "The run, with its report"),
@@ -2533,7 +2533,7 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
             o(
                 "Validation",
                 "List a pipeline's runs",
-                "Newest first.",
+                "Run summaries (counts, no report), newest first. A run that checked nothing (no shape selected a node) carries `nothing_checked: true` next to its `conforms: true`; the key is absent otherwise, and on runs stored before runs recorded it.",
                 vec![],
                 vec![("200", "Array of runs"), ("404", "Not found")],
                 true,
@@ -2548,7 +2548,7 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
             o(
                 "Validation",
                 "Get a run",
-                "One run with its full validation report, for a caller who may read the pipeline's scope.",
+                "One run with its full validation report, for a caller who may read the pipeline's scope. `nothing_checked: true` when no unit of the report checked a node, also for a run stored before the run row recorded it.",
                 vec![],
                 vec![
                     ("200", "The run"),
@@ -2560,7 +2560,7 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
         )],
     );
     mount(paths, "/api/shacl/pipelines/latest", vec![
-        (M::Post, o("Validation", "Latest run per pipeline", "Body: `{pipeline_ids}`. The newest run of each pipeline the caller may read, for dashboards.",
+        (M::Post, o("Validation", "Latest run per pipeline", "Body: `{pipeline_ids}`. The newest run summary of each pipeline the caller may read, for dashboards. A run that checked nothing carries `nothing_checked: true` next to its `conforms: true`.",
             vec![], vec![("200", "Array of runs")], true)),
     ]);
     mount(paths, "/api/shacl/model-context", vec![

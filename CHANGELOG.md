@@ -279,6 +279,27 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **A pipeline run that checked nothing is no longer shown as a pass.** A run
+  of a Studio pipeline in which no shape selected a node (a requirement
+  profile composed without its base, shapes whose target classes the data does
+  not use) reports no result, so its `conforms` is `true`. The Studio's
+  overview, pipelines list and results page showed it as "Passed", the results
+  page counted it into the pass rate and opened it as "Data conforms", "Run
+  now" announced "Validation passed", the import pre-validation said "Data
+  conforms to shapes", and a validation report in the chat read "The data
+  conforms to the shapes". They now say "Nothing was checked", as the dataset
+  page and the Validation page do, and name the profiles concerned; the
+  results page counts such runs apart from passed and failed ones and can
+  filter on them. For that, a pipeline run carries `nothing_checked: true`
+  (`POST /api/shacl/pipelines/{id}/run`, also with `?test=true`,
+  `GET …/runs`, `GET …/runs/{run_id}`, `POST /api/shacl/pipelines/latest`).
+  The key is absent from a run that checked something, which is shown as
+  before. A pipeline that runs on write now validates in full after a run
+  that checked nothing: merging the next write into that report produced one
+  without units, which read as a pass. Not covered: a source run or dry run
+  validates one shapes graph at a time and reports neither units nor the
+  flag, and a report read as RDF (in the chat, a query over a report graph)
+  carries no units. See [SHACL](docs/shacl.md#pipelines--targets).
 - **A seed bundle's model of several graphs is served, hashed and deleted
   whole.** The seeder recorded the first graph of a `[[data_models]]` version
   as its base graph and the others as its sub-graphs, but the version download,

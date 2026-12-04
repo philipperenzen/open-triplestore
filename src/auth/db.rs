@@ -1221,7 +1221,8 @@ impl AuthDb {
                 info_count INTEGER NOT NULL DEFAULT 0,
                 duration_ms INTEGER NOT NULL DEFAULT 0,
                 report_json TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                nothing_checked INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_pipeline_runs_pipeline ON pipeline_runs(pipeline_id, ran_at DESC);
 
@@ -1511,6 +1512,9 @@ impl AuthDb {
             // Whether the run checked nothing (no shape selected a node): the
             // history shows that, not a pass. NULL on older runs.
             "ALTER TABLE shacl_validation_runs ADD COLUMN nothing_checked INTEGER",
+            // The same for a pipeline run: its summaries carry only counts, so
+            // the run row says it. NULL on older runs.
+            "ALTER TABLE pipeline_runs ADD COLUMN nothing_checked INTEGER",
             "ALTER TABLE datasets ADD COLUMN conforms_to_model TEXT",
             "ALTER TABLE datasets ADD COLUMN conforms_to_version TEXT",
             "ALTER TABLE datasets ADD COLUMN graph_role TEXT",

@@ -4,6 +4,7 @@ import {
   validationErrorMessage,
   validationVerdict,
   uncheckedProfiles,
+  runCheckedNothing,
   type ValidationUnitRow,
 } from '../validationReport.js';
 
@@ -173,5 +174,32 @@ describe('uncheckedProfiles', () => {
       'http://example.org/shapes/profile/b',
     ]);
     expect(uncheckedProfiles(unwrapValidationRun({ report: fullReport }).report!)).toEqual([]);
+  });
+});
+
+describe('runCheckedNothing', () => {
+  const unchecked = { shapes_graph: 'http://example.org/shapes/profile/a', shapes_graphs: ['http://example.org/shapes/profile/a'], role: 'profile', focus_nodes: 0, results_count: 0, conforms: true, outcome: 'nothing_checked' };
+  const checked = { ...unchecked, role: 'base', focus_nodes: 4, outcome: 'conforms' };
+  const summary = { id: 'r1', conforms: true, results_count: 0, violation_count: 0, warning_count: 0, info_count: 0 };
+
+  it('believes a run summary, which has no report to read', () => {
+    expect(runCheckedNothing({ ...summary, nothing_checked: true })).toBe(true);
+    expect(runCheckedNothing(summary)).toBe(false);
+    expect(runCheckedNothing({ ...summary, nothing_checked: false })).toBe(false);
+  });
+
+  it('reads a run that comes with its report through the units', () => {
+    const report = { conforms: true, results_count: 0, results: [] };
+    expect(runCheckedNothing({ ...summary, report: { ...report, units: [unchecked] } })).toBe(true);
+    expect(runCheckedNothing({ ...summary, report: { ...report, units: [checked, unchecked] } })).toBe(false);
+    // A report from before runs reported their units reads as it always did.
+    expect(runCheckedNothing({ ...summary, report })).toBe(false);
+  });
+
+  it('is never true for a run with results or for no run at all', () => {
+    expect(runCheckedNothing({ ...summary, conforms: false, report: { ...fullReport, units: [unchecked] } })).toBe(false);
+    expect(runCheckedNothing(null)).toBe(false);
+    expect(runCheckedNothing(undefined)).toBe(false);
+    expect(runCheckedNothing('run')).toBe(false);
   });
 });
