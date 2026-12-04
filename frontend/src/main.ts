@@ -51,6 +51,10 @@ waitLocale().then(async () => {
   const Root = isEmbed ? (await import('./EmbedApp.svelte')).default : App;
   app = mount(Root, {
     target: document.getElementById('app') as HTMLElement,
+    // Svelte 5.59 types `mount` with a conditional on the renderer, and the
+    // tsconfig has no strictNullChecks, so `undefined` reads as a custom
+    // renderer and the option becomes required. Saying it changes nothing at run time.
+    renderer: undefined,
   });
 });
 
