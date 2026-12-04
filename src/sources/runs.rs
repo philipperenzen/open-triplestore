@@ -13,10 +13,12 @@
 use std::collections::HashSet;
 
 use crate::auth::db::AuthDb;
-use crate::auth::models::GraphKind;
+use crate::auth::models::{Dataset, GraphKind};
 use crate::secrets::Secret;
-use crate::shacl::report::ValidationReport;
+use crate::shacl::profiles::{self, Unit};
+use crate::shacl::report::{UnitOutcome, ValidationReport};
 use crate::shacl_studio::gate as write_gate;
+use crate::shacl_studio::read_scope::ReadScope;
 use crate::shacl_studio::store::ShaclStudioStore;
 use crate::store::TripleStore;
 
@@ -486,15 +488,16 @@ pub fn execute(
     record.watermark = watermark;
 
     // ── The write gate applies to the candidate graph, not to every batch ──
-    let report = gate(ctx, source, Some(mapping), &graph).map_err(RunError::Failed)?;
-    if let Some(report) = &report {
-        record.conforms = Some(report.conforms);
-        record.violations = report.results_count as u64;
+    let gated = gate(ctx, source, Some(mapping), &graph, actor).map_err(RunError::Failed)?;
+    if let Some(gated) = &gated {
+        record.conforms = Some(gated.report.conforms);
+        record.violations = gated.report.results_count as u64;
+        record.nothing_checked = gated.nothing_checked;
     }
     record.ended_at = registry::now();
     record.duration_ms = clock.elapsed().as_millis() as u64;
 
-    if let Some(report) = report {
+    if let Some(Gated { report, .. }) = gated {
         if !report.conforms {
             record.status = Some(RunStatus::Rejected);
             registry::put_run(ctx.store, &record).map_err(RunError::Failed)?;
@@ -567,14 +570,15 @@ fn snapshot(
         }
     };
     record.triples_produced = triples;
-    let report = gate(ctx, source, None, &graph).map_err(RunError::Failed)?;
-    if let Some(report) = &report {
-        record.conforms = Some(report.conforms);
-        record.violations = report.results_count as u64;
+    let gated = gate(ctx, source, None, &graph, actor).map_err(RunError::Failed)?;
+    if let Some(gated) = &gated {
+        record.conforms = Some(gated.report.conforms);
+        record.violations = gated.report.results_count as u64;
+        record.nothing_checked = gated.nothing_checked;
     }
     record.ended_at = registry::now();
     record.duration_ms = clock.elapsed().as_millis() as u64;
-    if let Some(report) = report {
+    if let Some(Gated { report, .. }) = gated {
         if !report.conforms {
             record.status = Some(RunStatus::Rejected);
             registry::put_run(ctx.store, &record).map_err(RunError::Failed)?;
@@ -598,6 +602,36 @@ fn snapshot(
     Ok(record)
 }
 
+/// What the gates of a run found.
+#[derive(Debug)]
+struct Gated {
+    /// What each refusing gate found, folded into one report.
+    report: ValidationReport,
+    /// Every gate that applied came out as having checked nothing
+    /// ([`selected_nodes`]): the report has no result because no shape
+    /// selected a node of the candidate, which says nothing about the data.
+    nothing_checked: bool,
+}
+
+/// Whether a gate's run checked anything: a unit of it came out as
+/// conforming or not, rather than as having selected no node
+/// ([`UnitOutcome::NothingChecked`]; for a requirement profile that is about
+/// the shapes the profile restates). A report without units is judged by
+/// its results and focus-node count, and one that does not say (no metrics)
+/// is taken to have checked: nothing is called unchecked on a guess.
+fn selected_nodes(report: &ValidationReport) -> bool {
+    if report.units.is_empty() {
+        return !report.results.is_empty()
+            || report.metrics.as_ref().is_none_or(|m| m.focus_nodes > 0);
+    }
+    report.units.iter().any(|u| {
+        matches!(
+            u.outcome,
+            UnitOutcome::Conforms | UnitOutcome::DoesNotConform
+        )
+    })
+}
+
 /// Validate the candidate graph against every gate that applies and fold
 /// what each refusing gate found into one report: first the shapes graph the
 /// mapping declares it conforms to, then every SHACL write gate of the bound
@@ -607,38 +641,42 @@ fn snapshot(
 /// what a Graph Store write into the dataset could write. A write stops at
 /// the first gate that refuses it; a run hears from every one, so a refusal
 /// opens review items for all of them at once. `None` means no gate applied.
+///
+/// The mapping's shapes graph is validated as a unit
+/// ([`crate::shacl::profiles`]): by itself, or, when it is a requirement
+/// profile, together with its base ([`own_units`]), read with the rights of
+/// `actor`, who started the run.
 fn gate(
     ctx: RunContext<'_>,
     source: &SqlSource,
     mapping: Option<&MappingRecord>,
     candidate: &str,
-) -> Result<Option<ValidationReport>, String> {
+    actor: Option<&str>,
+) -> Result<Option<Gated>, String> {
     let studio = ShaclStudioStore::new(ctx.auth_db.pool());
     // The candidate joins the dataset only when it is promoted, so its gates
     // are those of the dataset it is about to join. A dataset that is gone
     // gates nothing (`attach` says so); a lookup that fails must not lift the
     // dataset's gates.
-    let dataset_gates = match source.dataset.as_deref() {
+    let dataset = match source.dataset.as_deref() {
         None => None,
-        Some(id) => match ctx.auth_db.get_dataset(id) {
-            Ok(Some(ds)) => Some(
-                write_gate::discover_gates_joining(
-                    ctx.store,
-                    ctx.auth_db,
-                    &studio,
-                    ctx.base_url,
-                    candidate,
-                    &ds,
-                )
-                .map_err(unevaluable)?,
-            ),
-            Ok(None) => None,
-            Err(e) => {
-                return Err(format!(
-                    "the write gate could not be evaluated: looking up dataset '{id}': {e}"
-                ))
-            }
-        },
+        Some(id) => ctx.auth_db.get_dataset(id).map_err(|e| {
+            format!("the write gate could not be evaluated: looking up dataset '{id}': {e}")
+        })?,
+    };
+    let dataset_gates = match &dataset {
+        Some(ds) => Some(
+            write_gate::discover_gates_joining(
+                ctx.store,
+                ctx.auth_db,
+                &studio,
+                ctx.base_url,
+                candidate,
+                ds,
+            )
+            .map_err(unevaluable)?,
+        ),
+        None => None,
     }
     .filter(|gates| !gates.is_empty());
     // The mapping's shapes, unless they are the dataset's `shacl_on_write`
@@ -661,22 +699,29 @@ fn gate(
         units: Vec::new(),
     };
     let mut seen = HashSet::new();
+    let mut checked = false;
     if let Some(shapes) = &own {
         // A gate that cannot be evaluated must refuse the promotion, not wave
         // it through: the same rule the Graph Store write gate follows.
-        let report = crate::shacl::engine::validate(ctx.store, shapes, &[candidate.to_string()])
+        let units = own_units(ctx, dataset.as_ref(), &studio, shapes, actor)?;
+        let report = profiles::validate_units(ctx.store, &units, &[candidate.to_string()], None)
             .map_err(|e| {
                 format!("the write gate could not be evaluated against <{shapes}>: {e}")
             })?;
+        checked |= selected_nodes(&report);
         let refuses = !report.conforms;
         fold(&mut combined, &mut seen, report, refuses);
     }
     if let Some(gates) = &dataset_gates {
         let verdicts = write_gate::evaluate_every_gate(ctx.store, &studio, gates, candidate)
             .map_err(unevaluable)?;
-        // A gate that passes adds nothing: what it found is below its
-        // threshold and refuses nothing.
-        for verdict in verdicts.into_iter().filter(|v| v.refuses) {
+        for verdict in verdicts {
+            checked |= selected_nodes(&verdict.report);
+            // A gate that passes adds nothing: what it found is below its
+            // threshold and refuses nothing.
+            if !verdict.refuses {
+                continue;
+            }
             tracing::info!(
                 candidate,
                 gate = ?verdict.gate,
@@ -686,13 +731,102 @@ fn gate(
             fold(&mut combined, &mut seen, verdict.report, true);
         }
     }
-    Ok(Some(combined))
+    Ok(Some(Gated {
+        report: combined,
+        nothing_checked: !checked,
+    }))
+}
+
+/// What the mapping's own shapes graph is validated as: the graph by itself,
+/// or, when it is a requirement profile, together with its base, as one
+/// shapes graph ([`crate::shacl::profiles`]). A profile restates shapes of
+/// its base and names no target, so by itself it selects no node and every
+/// candidate would pass.
+///
+/// The base is looked for the way dataset validation looks for it: among the
+/// graphs and shapes graphs of the dataset the run feeds and the graphs of
+/// the model version that dataset conforms to, as far as `actor` may read
+/// them, or a graph the profile names that `actor` may read
+/// ([`ReadScope::may_read_shapes_graph_in`]). A base they may not read is
+/// not read on their behalf: the gate then cannot be evaluated, and a gate
+/// that cannot refuses the run rather than validate a profile without its
+/// base.
+fn own_units(
+    ctx: RunContext<'_>,
+    dataset: Option<&Dataset>,
+    studio: &ShaclStudioStore,
+    shapes: &str,
+    actor: Option<&str>,
+) -> Result<Vec<Unit>, String> {
+    let named = [shapes.to_string()];
+    // The common case, settled by a few index probes: no profile.
+    if !profiles::may_be_profile(ctx.store, shapes) {
+        return Ok(profiles::units_among(ctx.store, &named));
+    }
+    let unevaluable =
+        |why: String| format!("the write gate could not be evaluated against <{shapes}>: {why}");
+    let user_id = actor_id(actor);
+    let reader = ReadScope::for_creator(ctx.auth_db, user_id.as_deref())
+        .map_err(|e| unevaluable(format!("settling what the run may read: {e}")))?;
+    let mut at_hand: Vec<String> = named.to_vec();
+    let mut add = |g: String| {
+        if !at_hand.contains(&g) {
+            at_hand.push(g);
+        }
+    };
+    if let Some(ds) = dataset {
+        ctx.auth_db
+            .list_dataset_graphs(&ds.id)
+            .map_err(|e| unevaluable(format!("listing the graphs of dataset '{}': {e}", ds.id)))?
+            .into_iter()
+            .chain(ds.shapes_graph_iri.clone().filter(|g| !g.is_empty()))
+            .filter(|g| reader.may_read_graph(g))
+            .for_each(&mut add);
+        crate::shacl_studio::bindings::effective_shape_graphs_for_dataset(
+            ctx.store,
+            ctx.auth_db,
+            studio,
+            ctx.base_url,
+            ds,
+        )
+        .into_iter()
+        .filter(|set| reader.may_read_set(set))
+        .map(|set| set.graph_iri)
+        .for_each(&mut add);
+        crate::conformance::model_graphs_for_dataset(
+            ctx.store,
+            ctx.auth_db,
+            ctx.base_url,
+            ds,
+            user_id.as_deref(),
+        )
+        .into_iter()
+        .for_each(&mut add);
+    }
+    let may_read =
+        |g: &str| reader.may_read_shapes_graph_in(ctx.store, ctx.auth_db, ctx.base_url, g);
+    let units = profiles::units(
+        ctx.store,
+        &named,
+        &profiles::Scope {
+            graphs: &at_hand,
+            may_read: Some(&may_read),
+        },
+    );
+    if units.iter().any(|u| u.withheld) {
+        return Err(unevaluable(
+            "it is a profile of a shapes graph that whoever started the run may not read, and a \
+             profile is not validated without its base"
+                .to_string(),
+        ));
+    }
+    Ok(units)
 }
 
 /// Fold one gate's report into the run's: its refusal into `conforms`, its
 /// results once each — two gates can share a shapes graph, and a review item
-/// lists a violation once — and its metrics, the way the validate route
-/// folds one shapes graph at a time.
+/// lists a violation once — its metrics, the way the validate route folds
+/// one shapes graph at a time, and its units, each once.
 fn fold(
     combined: &mut ValidationReport,
     seen: &mut HashSet<String>,
@@ -700,6 +834,15 @@ fn fold(
     refuses: bool,
 ) {
     combined.conforms &= !refuses;
+    for unit in report.units {
+        let known = combined
+            .units
+            .iter()
+            .any(|u| u.shapes_graph == unit.shapes_graph && u.shapes_graphs == unit.shapes_graphs);
+        if !known {
+            combined.units.push(unit);
+        }
+    }
     for r in report.results {
         let key = format!(
             "{}\0{}\0{:?}\0{:?}\0{}\0{}\0{}",
@@ -809,16 +952,18 @@ pub fn promote_candidate(
 
     // The gate, over the graph as it stands after correction. Refused stays
     // refused: production is untouched, the candidate is kept.
-    let report = gate(ctx, source, mapping.as_ref(), &run.graph).map_err(PromoteError::Failed)?;
-    if let Some(report) = &report {
-        if !report.conforms {
-            return Err(PromoteError::Gate(Box::new(report.clone())));
+    let gated =
+        gate(ctx, source, mapping.as_ref(), &run.graph, actor).map_err(PromoteError::Failed)?;
+    if let Some(gated) = &gated {
+        if !gated.report.conforms {
+            return Err(PromoteError::Gate(Box::new(gated.report.clone())));
         }
     }
 
     let mut record = run.clone();
     record.status = Some(RunStatus::Succeeded);
-    record.conforms = report.as_ref().map(|r| r.conforms);
+    record.conforms = gated.as_ref().map(|g| g.report.conforms);
+    record.nothing_checked = gated.as_ref().is_some_and(|g| g.nothing_checked);
     record.violations = 0;
     record.error = None;
     record.previous_graph = source.production.as_ref().map(|p| p.graph.clone());
@@ -1430,9 +1575,10 @@ mod tests {
             auth_db: &auth,
             base_url: BASE,
         };
-        let report = gate(ctx, &bound_source(), None, CANDIDATE)
+        let report = gate(ctx, &bound_source(), None, CANDIDATE, None)
             .unwrap()
-            .expect("the dataset's gates apply");
+            .expect("the dataset's gates apply")
+            .report;
         assert!(!report.conforms);
         let found = refused(&report);
         assert_eq!(found.len(), 2, "{found:?}");
@@ -1459,9 +1605,10 @@ mod tests {
                 Some("urn:run:r2"),
             )
             .unwrap();
-        let report = gate(ctx, &bound_source(), None, "urn:run:r2")
+        let report = gate(ctx, &bound_source(), None, "urn:run:r2", None)
             .unwrap()
-            .unwrap();
+            .unwrap()
+            .report;
         assert!(report.conforms, "{:?}", report.results);
         assert_eq!(report.results_count, 0);
 
@@ -1470,7 +1617,9 @@ mod tests {
             dataset: None,
             ..bound_source()
         };
-        assert!(gate(ctx, &unbound, None, CANDIDATE).unwrap().is_none());
+        assert!(gate(ctx, &unbound, None, CANDIDATE, None)
+            .unwrap()
+            .is_none());
     }
 
     /// A mapping that conforms to the shapes the dataset's own
@@ -1501,9 +1650,10 @@ mod tests {
             created_at: registry::now(),
             updated_at: registry::now(),
         };
-        let report = gate(ctx, &bound_source(), Some(&mapping), CANDIDATE)
+        let report = gate(ctx, &bound_source(), Some(&mapping), CANDIDATE, None)
             .unwrap()
-            .unwrap();
+            .unwrap()
+            .report;
         assert!(!report.conforms);
         let found = refused(&report);
         assert_eq!(found.len(), 2, "{found:?}");
@@ -1515,9 +1665,10 @@ mod tests {
             dataset: None,
             ..bound_source()
         };
-        let report = gate(ctx, &unbound, Some(&mapping), CANDIDATE)
+        let report = gate(ctx, &unbound, Some(&mapping), CANDIDATE, None)
             .unwrap()
-            .unwrap();
+            .unwrap()
+            .report;
         assert_eq!(refused(&report).len(), 1, "{:?}", refused(&report));
     }
 
@@ -1537,7 +1688,7 @@ mod tests {
             .unwrap()
             .unwrap();
         studio.delete_shape_graph(&set.id).unwrap();
-        let err = gate(ctx, &bound_source(), None, CANDIDATE).unwrap_err();
+        let err = gate(ctx, &bound_source(), None, CANDIDATE, None).unwrap_err();
         assert!(err.contains("not found"), "{err}");
 
         // A dataset that cannot be looked up does not lift its gates.
@@ -1546,8 +1697,291 @@ mod tests {
             .unwrap()
             .execute_batch("ALTER TABLE datasets RENAME TO datasets_gone")
             .unwrap();
-        let err = gate(ctx, &bound_source(), None, CANDIDATE).unwrap_err();
+        let err = gate(ctx, &bound_source(), None, CANDIDATE, None).unwrap_err();
         assert!(err.contains("looking up dataset 'd1'"), "{err}");
+    }
+
+    // ─── A requirement profile as the mapping's shapes ──────────────────────
+
+    const BRIDGE_BASE: &str = "http://example.org/shapes/base";
+    const BRIDGE_PROFILE: &str = "http://example.org/shapes/profile/asset-list";
+    const BRIDGES: &str = "urn:run:bridges";
+    const SENSORS: &str = "urn:run:sensors";
+    const SHAPE_PREFIXES: &str = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n\
+        @prefix owl: <http://www.w3.org/2002/07/owl#> .\n\
+        @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\
+        @prefix ex: <http://example.org/def/> .\n\
+        @prefix shape: <http://example.org/shapes/base#> .\n";
+
+    /// A base (a bridge has at most one name, a string), a profile of it
+    /// (the asset list needs the name), a candidate with a named and an
+    /// unnamed bridge and one that holds a sensor only. With `imports` the
+    /// profile names its base; without, it only restates the base's shape.
+    fn profiled(store: &TripleStore, imports: bool) {
+        let load = |graph: &str, turtle: String| {
+            store
+                .load_str(&turtle, RdfFormat::Turtle, Some(graph))
+                .unwrap()
+        };
+        load(
+            BRIDGE_BASE,
+            format!(
+                "{SHAPE_PREFIXES}\
+                 shape:Bridge a sh:NodeShape ; sh:targetClass ex:Bridge ;\n\
+                   sh:property [ sh:path ex:name ; sh:datatype xsd:string ; sh:maxCount 1 ] .\n"
+            ),
+        );
+        let ontology = if imports {
+            format!("<{BRIDGE_PROFILE}> a owl:Ontology ; owl:imports <{BRIDGE_BASE}> .\n")
+        } else {
+            String::new()
+        };
+        load(
+            BRIDGE_PROFILE,
+            format!(
+                "{SHAPE_PREFIXES}{ontology}\
+                 shape:Bridge a sh:NodeShape ;\n\
+                   sh:property [ sh:path ex:name ; sh:minCount 1 ] .\n"
+            ),
+        );
+        load(
+            BRIDGES,
+            "@prefix ex: <http://example.org/def/> .\n\
+             <http://example.org/id/north> a ex:Bridge ; ex:name \"North bridge\" .\n\
+             <http://example.org/id/south> a ex:Bridge .\n"
+                .to_string(),
+        );
+        load(
+            SENSORS,
+            "<http://example.org/id/sensor-1> a <http://example.org/def/Sensor> .\n".to_string(),
+        );
+    }
+
+    fn mapping_with(shapes: &str) -> MappingRecord {
+        MappingRecord {
+            id: "m".into(),
+            title: "m".into(),
+            source_id: "s".into(),
+            version: 1,
+            state: MappingState::Approved,
+            shapes_graph: Some(shapes.into()),
+            model: None,
+            model_version: None,
+            profile_version: None,
+            created_by: None,
+            created_at: registry::now(),
+            updated_at: registry::now(),
+        }
+    }
+
+    fn unbound_source() -> SqlSource {
+        SqlSource {
+            dataset: None,
+            ..bound_source()
+        }
+    }
+
+    /// A mapping whose shapes graph is a requirement profile is validated
+    /// together with the profile's base: by itself the profile names no
+    /// target, selects no node and lets every candidate through.
+    #[test]
+    fn a_profile_as_the_mappings_shapes_is_validated_with_its_base() {
+        let (store, auth, _) = gated();
+        profiled(&store, true);
+        let ctx = RunContext {
+            store: &store,
+            auth_db: &auth,
+            base_url: BASE,
+        };
+        let admin = format!("{BASE}/users/adm");
+        let gated = gate(
+            ctx,
+            &unbound_source(),
+            Some(&mapping_with(BRIDGE_PROFILE)),
+            BRIDGES,
+            Some(&admin),
+        )
+        .unwrap()
+        .expect("the mapping's shapes gate the run");
+        assert!(!gated.nothing_checked);
+        let report = gated.report;
+        assert!(!report.conforms, "the unnamed bridge is refused");
+        assert_eq!(report.results_count, 1, "{:?}", report.results);
+        let result = &report.results[0];
+        assert!(result.focus_node.ends_with("south"), "{result:?}");
+        assert_eq!(
+            result.shapes_graph.as_deref(),
+            Some(BRIDGE_PROFILE),
+            "the result names the graph that states its constraint"
+        );
+        assert_eq!(report.units.len(), 1, "{:?}", report.units);
+        let unit = &report.units[0];
+        assert_eq!(unit.shapes_graph, BRIDGE_PROFILE);
+        assert_eq!(unit.role, crate::shacl::report::UnitRole::Profile);
+        assert_eq!(unit.shapes_graphs, [BRIDGE_PROFILE, BRIDGE_BASE]);
+        assert_eq!(unit.focus_nodes, 2);
+
+        // The base by itself asks for no name: both bridges pass, and the
+        // run checked them.
+        let gated = gate(
+            ctx,
+            &unbound_source(),
+            Some(&mapping_with(BRIDGE_BASE)),
+            BRIDGES,
+            Some(&admin),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(gated.report.conforms, "{:?}", gated.report.results);
+        assert!(!gated.nothing_checked);
+        assert_eq!(
+            gated.report.units[0].role,
+            crate::shacl::report::UnitRole::Base
+        );
+    }
+
+    /// The base of a profile is read with the rights of whoever started the
+    /// run. A base they may not read is not read on their behalf, and the
+    /// gate then cannot be evaluated: the run fails rather than validate the
+    /// profile without its base.
+    #[test]
+    fn a_profile_whose_base_the_actor_may_not_read_fails_the_run() {
+        let (store, auth, _) = gated();
+        profiled(&store, true);
+        auth.create_user("bob", "bob", "bob@t.com", "hash", SystemRole::User)
+            .unwrap();
+        let ctx = RunContext {
+            store: &store,
+            auth_db: &auth,
+            base_url: BASE,
+        };
+        let mapping = mapping_with(BRIDGE_PROFILE);
+        // The base is a graph of no dataset and of no Library entry: an
+        // admin's to read, nobody else's.
+        for actor in [None, Some(format!("{BASE}/users/bob"))] {
+            let err = gate(
+                ctx,
+                &unbound_source(),
+                Some(&mapping),
+                BRIDGES,
+                actor.as_deref(),
+            )
+            .unwrap_err();
+            assert!(
+                err.contains(BRIDGE_PROFILE) && err.contains("may not read"),
+                "{actor:?}: {err}"
+            );
+            assert!(!err.contains(BRIDGE_BASE), "the base is not named: {err}");
+        }
+
+        // In a public dataset the base is anyone's to read.
+        auth.create_dataset(
+            "shapes",
+            "shapes",
+            None,
+            OwnerType::User,
+            "adm",
+            Visibility::Public,
+            None,
+        )
+        .unwrap();
+        auth.add_dataset_graph("shapes", BRIDGE_BASE).unwrap();
+        auth.invalidate_accessible_graphs_cache();
+        let bob = format!("{BASE}/users/bob");
+        let gated = gate(ctx, &unbound_source(), Some(&mapping), BRIDGES, Some(&bob))
+            .unwrap()
+            .unwrap();
+        assert!(!gated.report.conforms);
+        assert_eq!(gated.report.results_count, 1);
+    }
+
+    /// A profile that names no base, and only restates shapes of one, finds
+    /// it among the graphs of the dataset the run feeds.
+    #[test]
+    fn a_restating_profile_finds_its_base_in_the_bound_dataset() {
+        let (store, auth, _) = gated();
+        profiled(&store, false);
+        let ctx = RunContext {
+            store: &store,
+            auth_db: &auth,
+            base_url: BASE,
+        };
+        let admin = format!("{BASE}/users/adm");
+        let mapping = mapping_with(BRIDGE_PROFILE);
+
+        // No dataset, or a dataset that does not hold the base: the profile
+        // has nothing to sit on, selects no node, and the run says so.
+        for source in [unbound_source(), bound_source()] {
+            let gated = gate(ctx, &source, Some(&mapping), BRIDGES, Some(&admin))
+                .unwrap()
+                .unwrap();
+            assert!(gated.report.conforms, "{:?}", gated.report.results);
+            assert!(
+                gated.nothing_checked,
+                "no shape of any gate selected a node: {:?}",
+                gated.report.units
+            );
+        }
+
+        auth.add_dataset_graph(DATASET, BRIDGE_BASE).unwrap();
+        let gated = gate(ctx, &bound_source(), Some(&mapping), BRIDGES, Some(&admin))
+            .unwrap()
+            .unwrap();
+        assert!(!gated.nothing_checked);
+        assert!(!gated.report.conforms);
+        assert_eq!(gated.report.results_count, 1, "{:?}", gated.report.results);
+        let unit = gated
+            .report
+            .units
+            .iter()
+            .find(|u| u.shapes_graph == BRIDGE_PROFILE)
+            .expect("the profile's unit");
+        assert_eq!(unit.shapes_graphs, [BRIDGE_PROFILE, BRIDGE_BASE]);
+    }
+
+    /// A run that passed because no shape selected a node of the candidate
+    /// says that nothing was checked, whatever the shapes: a pass is a pass
+    /// only of what was looked at.
+    #[test]
+    fn a_pass_that_checked_nothing_says_so() {
+        let (store, auth, _) = gated();
+        profiled(&store, true);
+        let ctx = RunContext {
+            store: &store,
+            auth_db: &auth,
+            base_url: BASE,
+        };
+        let admin = format!("{BASE}/users/adm");
+        // The candidate holds a sensor; the shapes are about bridges.
+        for shapes in [BRIDGE_BASE, BRIDGE_PROFILE] {
+            let gated = gate(
+                ctx,
+                &unbound_source(),
+                Some(&mapping_with(shapes)),
+                SENSORS,
+                Some(&admin),
+            )
+            .unwrap()
+            .unwrap();
+            assert!(gated.report.conforms, "<{shapes}>");
+            assert!(gated.nothing_checked, "<{shapes}>");
+            assert_eq!(
+                gated.report.units[0].outcome,
+                crate::shacl::report::UnitOutcome::NothingChecked,
+                "<{shapes}>"
+            );
+        }
+        // The dataset's gates are about products: they select no node of a
+        // candidate of sensors, and do of one of products.
+        let gated = gate(ctx, &bound_source(), None, SENSORS, Some(&admin))
+            .unwrap()
+            .unwrap();
+        assert!(gated.report.conforms);
+        assert!(gated.nothing_checked);
+        let gated = gate(ctx, &bound_source(), None, CANDIDATE, Some(&admin))
+            .unwrap()
+            .unwrap();
+        assert!(!gated.nothing_checked);
     }
 
     #[test]

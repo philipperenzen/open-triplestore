@@ -526,6 +526,22 @@ units, `conforms` when there is none.
   gate that cannot: bind the base, add it to the dataset, or remove the
   profile's binding. A write gate reads on the dataset's behalf, not on the
   writer's: that a writer may read the base does not put it within reach.
+- **A datasource dry-run** (`POST /api/sources/<id>/dry-run`,
+  [sources](sources.md#dry-run)): among the shapes graphs that apply to the
+  sample (the request's, the mapping's or the model version's). A base a
+  profile names outside those is used when the caller may read it, by the
+  rule that decides which shapes graphs a dry run may be shaped by.
+- **A datasource run and the promotion of a kept candidate**, for the
+  mapping's own shapes graph: among the graphs and shapes graphs of the
+  dataset the run feeds and the graphs of the model version that dataset
+  conforms to, as far as whoever started the run may read them, and a base
+  the profile names outside those when they may read it. The dataset's own
+  write gates, which the candidate meets too, keep their reach (above).
+- **Repair** (`POST /api/datasets/<id>/repair`, [repair](repair.md)): as
+  `validate` does, for the dataset's shapes graphs and for an explicit
+  `shapes_graph`. The sandbox is validated a unit at a time and the shapes
+  are compiled a unit at a time, so what a profile requires is repaired
+  where a rule can supply it.
 
 A caller never learns of a base they may not read. On `validate`, a profile
 whose base is not theirs to read is **not validated at all**, never without
@@ -536,6 +552,12 @@ only to those who may read that base too. When not everyone may read such a
 base, the run writes no report graph and clears the last one; a base in the
 model version the dataset conforms to makes the report graph private
 instead, as that model's graphs do for any run.
+
+The other paths keep the same rule. A dry-run leaves such a profile out
+with a warning. A repair neither validates nor compiles it, and its
+proposal is `partial`. A datasource run cannot evaluate its gate and fails,
+as a run does for any gate that cannot be evaluated, rather than promote a
+candidate checked against a profile without its base.
 
 ### Listing profiles
 
@@ -785,7 +807,7 @@ Each gate reads a [requirement profile](#requirement-profiles) together with its
 
 The write lands only when every gate passes. When several would refuse it, the 422 carries the report of the first in this order, so fixing that one may reveal the next. Each gate is evaluated once per write; a shapes graph named by more than one gate is still checked by each, at that gate's own threshold. Every run of the dataset gate, passing or not, is kept in the dataset's report history as an `on-write` report.
 
-A datasource run into a dataset, and the promotion of a kept candidate after review, meet the same gates in the same order, over the candidate graph before it joins the dataset ([sources](sources.md)). There every gate is evaluated rather than only up to the first refusal: the results of each gate that refuses go into the run's report and open review items, so one refusal shows them all. The run keeps its own record of the outcome, not an `on-write` report.
+A datasource run into a dataset, and the promotion of a kept candidate after review, meet the same gates in the same order, over the candidate graph before it joins the dataset ([sources](sources.md)). There every gate is evaluated rather than only up to the first refusal: the results of each gate that refuses go into the run's report and open review items, so one refusal shows them all. The run keeps its own record of the outcome, not an `on-write` report. The mapping's own shapes graph is validated first, as a unit: a requirement profile together with its [base](#where-the-base-is-looked-for). A run that passed because every gate checked nothing (its shapes, for a profile the shapes it restates, selected no node of the candidate) says so: `"nothing_checked": true` in its `shacl` summary.
 
 ### The report history
 

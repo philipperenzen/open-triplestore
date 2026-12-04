@@ -963,3 +963,150 @@ ex:BridgeShape a sh:NodeShape ; sh:targetClass ex:Bridge ;
     let second = run(&s, import().rules);
     assert!(added(&second).is_empty(), "{:#?}", added(&second));
 }
+
+// ── A requirement profile and its base, compiled as one ─────────────────────
+
+const PROFILE: &str = "http://example.org/shapes/profile";
+const SECOND_PROFILE: &str = "http://example.org/shapes/profile/second";
+
+/// The base: what a sensor may look like, whatever it is used for.
+const SENSOR_BASE: &str = r#"
+@prefix ex: <http://example.org/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+ex:SensorShape a sh:NodeShape ; sh:targetClass ex:Sensor ;
+  sh:property [ sh:path ex:label ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ex:measures ; sh:class ex:Quantity ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ex:locatedOn ; sh:nodeKind sh:IRI ] .
+"#;
+
+/// A profile: one purpose needs all three. It restates the base's shape,
+/// with a path and a cardinality only, and names no target.
+const SENSOR_PROFILE: &str = r#"
+@prefix ex: <http://example.org/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+ex:SensorShape a sh:NodeShape ;
+  sh:property [ sh:path ex:label ; sh:minCount 1 ] ;
+  sh:property [ sh:path ex:measures ; sh:minCount 1 ] ;
+  sh:property [ sh:path ex:locatedOn ; sh:minCount 1 ] .
+"#;
+
+/// A requirement profile is compiled together with its base, as the
+/// validator reads the two: by itself it names no target and yields no
+/// rule. A value the profile asks for has to be what the base says a value
+/// of that path is, so the witness of `ex:measures` is typed, and `ex:label`,
+/// a literal by the base, is left to the report.
+#[test]
+fn a_profile_compiles_with_its_base_and_a_witness_meets_the_base() {
+    let s = store(&format!("GRAPH <{G1}> {{ ex:s1 a ex:Sensor . }}"));
+    s.load_str(SENSOR_BASE, RdfFormat::Turtle, Some(SHAPES))
+        .unwrap();
+    s.load_str(SENSOR_PROFILE, RdfFormat::Turtle, Some(PROFILE))
+        .unwrap();
+    let graphs = vec![G1.to_string(), G2.to_string(), MODEL.to_string()];
+    let unit = vec![PROFILE.to_string(), SHAPES.to_string()];
+    let iris = |c: &super::compile::Compiled| -> Vec<String> {
+        c.rules.iter().map(|r| r.iri.clone()).collect()
+    };
+
+    // By itself the profile says nothing a rule could act on.
+    let alone = super::compile::compile_shapes(&s, PROFILE, &graphs, Default::default()).unwrap();
+    assert!(alone.rules.is_empty(), "{:#?}", alone.rules);
+    assert!(alone.report_only.is_empty(), "{:#?}", alone.report_only);
+
+    // One graph read "as one" is compiled as it always was.
+    let base = super::compile::compile_shapes(&s, SHAPES, &graphs, Default::default()).unwrap();
+    let base_as_unit = super::compile::compile_shapes_union(
+        &s,
+        &[SHAPES.to_string()],
+        &graphs,
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(iris(&base), iris(&base_as_unit));
+    assert!(
+        !base.rules.iter().any(|r| r.iri.contains(":mincount:")),
+        "the base asks for no value: {:?}",
+        iris(&base)
+    );
+
+    let both =
+        super::compile::compile_shapes_union(&s, &unit, &graphs, Default::default()).unwrap();
+    // The base's rules are all there, under the names they have alone.
+    for iri in iris(&base) {
+        assert!(iris(&both).contains(&iri), "{iri}: {:?}", iris(&both));
+    }
+    let left: Vec<(&str, &str)> = both
+        .report_only
+        .iter()
+        .filter(|r| {
+            r.source_constraint_component
+                .ends_with("MinCountConstraintComponent")
+        })
+        .map(|r| (r.path.as_deref().unwrap_or(""), r.reason.as_str()))
+        .collect();
+    assert_eq!(left.len(), 1, "{left:#?}");
+    assert_eq!(left[0].0, "<http://example.org/label>");
+    assert!(left[0].1.contains("never a literal"), "{left:#?}");
+
+    let before = crate::shacl::engine::validate_union(&s, &unit, &graphs, None).unwrap();
+    assert_eq!(before.results.len(), 3, "{:#?}", before.results);
+    let r = run(&s, both.rules);
+    assert!(r.out.exhausted.is_none());
+    let a = added(&r);
+    assert_eq!(r.out.nulls, 2, "{a:#?}");
+    assert_eq!(a.len(), 3, "{a:#?}");
+    assert!(
+        a.iter()
+            .any(|q| q.starts_with("<http://example.org/s1> <http://example.org/measures> ")),
+        "{a:#?}"
+    );
+    assert!(
+        a.iter()
+            .any(|q| q.contains("22-rdf-syntax-ns#type> <http://example.org/Quantity>")),
+        "the witness is what the base says a value of ex:measures is: {a:#?}"
+    );
+    assert!(
+        a.iter()
+            .any(|q| q.starts_with("<http://example.org/s1> <http://example.org/locatedOn> ")),
+        "{a:#?}"
+    );
+    // Left: the label, which no rule can supply.
+    let after = crate::shacl::engine::validate_union(&s, &unit, &graphs, None).unwrap();
+    assert_eq!(after.results.len(), 1, "{:#?}", after.results);
+    assert_eq!(
+        after.results[0].path.as_deref(),
+        Some("<http://example.org/label>")
+    );
+
+    // A second profile of the same base states the base's rules again:
+    // joined to the first, only what it adds is kept.
+    s.load_str(
+        "@prefix ex: <http://example.org/> .\n\
+         @prefix sh: <http://www.w3.org/ns/shacl#> .\n\
+         ex:SensorShape a sh:NodeShape ;\n\
+           sh:property [ sh:path ex:calibrated ; sh:minCount 1 ] .\n",
+        RdfFormat::Turtle,
+        Some(SECOND_PROFILE),
+    )
+    .unwrap();
+    let mut seen = std::collections::HashSet::new();
+    let first = super::compile::compile_shapes_union(&s, &unit, &graphs, Default::default())
+        .unwrap()
+        .without(&mut seen);
+    let second = super::compile::compile_shapes_union(
+        &s,
+        &[SECOND_PROFILE.to_string(), SHAPES.to_string()],
+        &graphs,
+        Default::default(),
+    )
+    .unwrap()
+    .without(&mut seen);
+    assert!(!first.rules.is_empty());
+    assert_eq!(second.rules.len(), 1, "{:?}", iris(&second));
+    assert!(second.rules[0].iri.contains(":mincount:"));
+    let mut all = iris(&first);
+    all.extend(iris(&second));
+    let distinct: std::collections::HashSet<&String> = all.iter().collect();
+    assert_eq!(distinct.len(), all.len(), "no rule is defined twice");
+}

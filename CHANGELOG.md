@@ -279,6 +279,40 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **A requirement profile is read with its base in datasource dry-runs,
+  datasource runs and repair too.** These three validated one shapes graph at
+  a time, so a requirement profile used there was checked without its base,
+  selected no focus node and passed having checked nothing. They now resolve
+  validation units the way `POST /api/datasets/{id}/validate` does: a profile
+  is one shapes graph with its base, and a base the caller may not read is
+  not read on their behalf.
+  `POST /api/sources/{id}/dry-run` validates the sample against a profile
+  and its base as one; `shapes_graphs` lists the base's graphs too, the
+  report carries `units` and `shapes_graph` on every result, and `warnings`
+  says when a profile's shapes select no node of the sample or when its base
+  is not the caller's to read (that profile is then left out).
+  A datasource run, and the promotion of a kept candidate, validate the
+  mapping's own shapes graph as a unit, looking for the base among the graphs
+  and shapes graphs of the dataset the run feeds, the model version that
+  dataset conforms to and the graphs the profile names, as far as whoever
+  started the run may read them; a profile whose base they may not read
+  fails the run, as any gate that cannot be evaluated does. A run's `shacl`
+  summary gains `nothing_checked: true` when every gate that applied came
+  out as having checked nothing (its shapes, for a profile the shapes it
+  restates, selected no node of the candidate), so a pass that checked
+  nothing no longer reads as a pass, and the 422 of a refusal carries
+  `report.units`.
+  `POST /api/datasets/{id}/repair` validates the sandbox a unit at a time
+  (`validation.units`, `shapes_graph` on the residual results) and compiles a
+  profile with its base, so what the profile requires is repaired where a
+  rule can supply it: compiled by itself a profile has no target and yielded
+  no rule. A value a profile asks for has to satisfy what the base says of
+  the same path, so a missing value the base types as a literal stays
+  report-only instead of being filled with a minted IRI. A profile whose base
+  the caller may not read is neither validated nor compiled; the proposal is
+  `partial` and counts it under `withheld.shapes`. Without profiles the three
+  paths behave as before; the new fields are additive. See
+  [SHACL](docs/shacl.md#where-the-base-is-looked-for).
 - **A seed bundle's model of several graphs is served, hashed and deleted
   whole.** The seeder recorded the first graph of a `[[data_models]]` version
   as its base graph and the others as its sub-graphs, but the version download,

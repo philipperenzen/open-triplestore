@@ -14,6 +14,7 @@ use super::proposal::{self, Base, Proposal, ReportInput, SeverityCounts, Validat
 use super::rules::{prepare, Origin, PreparedRule, RuleSpec};
 use super::sandbox::{self, Premises, SeedError};
 use super::stratify::{stratify, Strata};
+use crate::shacl::profiles::Unit;
 use crate::store::TripleStore;
 
 /// Defaults and caps of the budgets (§4.5).
@@ -142,38 +143,36 @@ pub fn null_prefixes(base_url: &str) -> Vec<String> {
     ]
 }
 
-fn merged(
-    reports: Vec<crate::shacl::report::ValidationReport>,
-) -> crate::shacl::report::ValidationReport {
-    let mut results = Vec::new();
-    let mut conforms = true;
-    for r in reports {
-        conforms &= r.conforms;
-        results.extend(r.results);
-    }
-    crate::shacl::report::ValidationReport {
-        conforms,
-        results_count: results.len(),
-        results,
-        metrics: None,
-        units: Vec::new(),
-    }
-}
-
+/// Validate the sandbox against the shape graphs that apply, a unit at a
+/// time ([`crate::shacl::profiles`]): each graph by itself, a requirement
+/// profile together with its base, as `POST …/validate` does. A profile
+/// restates shapes of its base and names no target, so validated by itself
+/// it would select no node and read as conforming. A withheld unit is not
+/// run; the report says so.
 fn validate_sandbox(
     sandbox: &TripleStore,
     premises: &Premises,
 ) -> Result<crate::shacl::report::ValidationReport, RunError> {
     let _path = crate::store::telemetry::ValidationPathGuard::set("repair");
     let data = premises.validation_graphs();
-    let mut reports = Vec::new();
-    for s in &premises.shapes {
-        reports.push(
-            crate::shacl::validate(sandbox, s, &data)
-                .map_err(|e| RunError::BadRequest(format!("validating against <{s}>: {e}")))?,
-        );
-    }
-    Ok(merged(reports))
+    // The unit under way, for the error's words.
+    let mut current: Option<String> = None;
+    crate::shacl::profiles::validate_units_after(
+        sandbox,
+        &premises.units,
+        &data,
+        None,
+        &mut |unit| {
+            current = Some(unit.graph.clone());
+            Ok(())
+        },
+    )
+    .map_err(|e| {
+        RunError::BadRequest(match current {
+            Some(s) => format!("validating against <{s}>: {e}"),
+            None => format!("validating: {e}"),
+        })
+    })
 }
 
 /// Run the heuristic guard on an assistant-proposed rule set (§9): no
@@ -250,17 +249,40 @@ fn gather(job: &Job, sandbox: &TripleStore) -> Result<Gathered, RunError> {
     }
     let closure_graphs = job.premises.validation_graphs();
     let mut compiled = Compiled::default();
+    // Shapes are compiled a validation unit at a time, as they are validated
+    // (`validate_sandbox`): a graph by itself, a requirement profile together
+    // with its base. A unit another one reads in full (a base beside its
+    // profile) is compiled with that one, and a withheld one not at all.
+    let units = &job.premises.units;
+    let part_of_another = |unit: &Unit| {
+        units.iter().any(|u| {
+            !u.withheld
+                && u.graphs.len() > unit.graphs.len()
+                && unit.graphs.iter().all(|g| u.graphs.contains(g))
+        })
+    };
+    // What the units that read several graphs compiled: two profiles of one
+    // base both state the base's rules.
+    let mut shared = std::collections::HashSet::new();
     for s in &job.premises.shapes {
         // ots:Rule resources kept in a shapes graph run like authored ones.
         specs.extend(
             super::vocab::load_rules(sandbox, s, Origin::Authored)
                 .map_err(|e| RunError::BadRequest(e.to_string()))?,
         );
-        if job.derive.from_shapes {
-            compiled.extend(
-                compile::compile_shapes(sandbox, s, &closure_graphs, job.policies)
-                    .map_err(|e| RunError::BadRequest(format!("shapes graph <{s}>: {e}")))?,
-            );
+        let unit = units
+            .iter()
+            .find(|u| &u.graph == s)
+            .filter(|u| !u.withheld && !part_of_another(u));
+        if let (true, Some(unit)) = (job.derive.from_shapes, unit) {
+            let of_unit =
+                compile::compile_shapes_union(sandbox, &unit.graphs, &closure_graphs, job.policies)
+                    .map_err(|e| RunError::BadRequest(format!("shapes graph <{s}>: {e}")))?;
+            compiled.extend(if unit.graphs.len() > 1 {
+                of_unit.without(&mut shared)
+            } else {
+                of_unit
+            });
         }
         if job.derive.shacl_rules {
             compiled.extend(
@@ -412,6 +434,7 @@ pub fn run(job: Job) -> Result<Proposal, RunError> {
             Some(Validation {
                 before: SeverityCounts::of(&before),
                 after: SeverityCounts::of(&after),
+                units: after.units,
                 residual_total: after.results.len(),
                 residual: after
                     .results

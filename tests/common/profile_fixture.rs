@@ -1,8 +1,11 @@
 //! The fixture of the requirement-profile route tests
 //! (`tests/shacl_profiles_http.rs`, `tests/shacl_profile_completeness_http.rs`,
 //! `tests/shacl_profile_graph_listing_http.rs`,
-//! `tests/model_version_named_graphs_http.rs`): a base shapes graph, two
-//! profiles on it, and bridges and sensors with gaps.
+//! `tests/model_version_named_graphs_http.rs`) and of the profile tests of
+//! the paths that validate outside dataset validation
+//! (`tests/sources_dryrun_http.rs`, `tests/sources_http.rs`,
+//! `tests/repair_layer.rs`): a base shapes graph, two profiles on it, and
+//! bridges and sensors with gaps.
 #![allow(dead_code)]
 
 use axum::body::Body;
@@ -123,6 +126,50 @@ pub const BRIDGES: &str = "@prefix ex: <http://example.org/def/> .\n\
     id:west a ex:Footbridge ; ex:length 30.0 .\n\
     id:sensor-1 a ex:Sensor ; ex:unit \"mm\" .\n\
     id:sensor-2 a ex:Sensor .\n";
+
+/// The bridges as a table of a SQL datasource: three, each with a name and
+/// a length.
+pub const BRIDGES_SQL: &str = "CREATE TABLE bridges (\
+       bridge_id INTEGER PRIMARY KEY, name TEXT NOT NULL, length DECIMAL(10,2) NOT NULL);\
+     INSERT INTO bridges VALUES \
+       (1, 'North bridge', 120.5), (2, 'South bridge', 80.25), (3, 'East bridge', 30.75);";
+
+/// An RML mapping of [`BRIDGES_SQL`] in datasource `source`: every row an
+/// `ex:Bridge` with its length and, when `named`, its name.
+pub fn bridges_rml(source: &str, named: bool) -> String {
+    let name = if named {
+        "  rr:predicateObjectMap [ rr:predicate ex:name ; rr:objectMap [ rr:column \"name\" ] ] ;\n"
+    } else {
+        ""
+    };
+    format!(
+        "@prefix rr: <http://www.w3.org/ns/r2rml#> .\n\
+         @prefix rml: <http://semweb.mmlab.be/ns/rml#> .\n\
+         @prefix ql: <http://semweb.mmlab.be/ns/ql#> .\n\
+         @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\
+         @prefix ex: <http://example.org/def/> .\n\
+         ex:BridgesMap a rr:TriplesMap ;\n\
+           rml:logicalSource [ rml:source <urn:source:{source}> ;\n\
+             rml:referenceFormulation ql:SQL2008 ; rr:tableName \"bridges\" ] ;\n\
+           rr:subjectMap [ rr:template \"http://example.org/id/bridge_{{bridge_id}}\" ;\n\
+             rr:class ex:Bridge ] ;\n\
+         {name}\
+           rr:predicateObjectMap [ rr:predicate ex:length ;\n\
+             rr:objectMap [ rr:column \"length\" ; rr:datatype xsd:decimal ] ] .\n"
+    )
+}
+
+/// A profile of `base` that restates the sensor's shape only: a calibration
+/// round needs every sensor's unit, and says nothing about bridges.
+pub fn calibration_ttl(graph: &str, base: &str) -> String {
+    format!(
+        "{PREFIXES}\
+         <{graph}> a owl:Ontology ; owl:imports <{base}> ;\n\
+           dct:title \"Calibration\"@en .\n\
+         shape:Sensor a sh:NodeShape ;\n\
+           sh:property [ sh:path ex:unit ; sh:minCount 1 ] .\n"
+    )
+}
 
 /// `GET uri`, signed in with `token` or anonymous.
 pub async fn get(state: &AppState, uri: &str, token: Option<&str>) -> (StatusCode, String) {

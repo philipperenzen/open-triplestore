@@ -43,6 +43,20 @@ The rules come from three places, all in one run:
   for. SPARQL constraints, constraint components and `sh:expression` are out
   of reach: they have no head to invert.
 
+  A [requirement profile](shacl.md#requirement-profiles) among the shapes
+  graphs is compiled **together with its base**, as it is validated: the
+  profile restates shapes of the base and names no target, so by itself it
+  yields no rule. Read as one, a `sh:minCount` the profile adds is repaired
+  like any other, and a value it asks for has to be what the base says a
+  value of that path is: the base's `sh:class` types the placeholder, and a
+  path the base constrains to a literal (`sh:datatype`, `sh:pattern`, …)
+  makes the profile's `sh:minCount` report-only. The base is looked for as
+  `POST …/validate` [looks for it](shacl.md#where-the-base-is-looked-for).
+  A profile whose base the caller may not read is neither compiled nor
+  validated; the proposal is then `partial`. SHACL-AF rules
+  (`derive.shacl_rules`) and `ots:Rule`s are read from the shapes graphs
+  that apply, graph by graph, not from a base outside them.
+
 - **Compiled from OWL axioms** among the dataset's reasoning sources:
   `owl:hasKey`, `owl:FunctionalProperty` and `owl:InverseFunctionalProperty`
   merge two terms (an `owl:sameAs` line); `owl:someValuesFrom` and
@@ -138,11 +152,11 @@ placeholder.
 
 | Field | Meaning |
 |---|---|
-| `proposal_id`, `status`, `partial` | `partial: true` when some dataset or shapes graph was left out because the caller may not read it. |
+| `proposal_id`, `status`, `partial` | `partial: true` when some dataset or shapes graph was left out because the caller may not read it, or a requirement profile because they may not read its base (`withheld.graphs`, `withheld.shapes` count them). |
 | `base` | `graphs` (the dataset graphs the run read), `commit`, `sequence`, `epoch`, `consistent`, `entailment` (`fresh` / `stale` / `off` / `withheld`), `source`, `quads`, and `write_generation` (process-local). The staleness check and the apply's base check are about `graphs`. |
 | `rules` | `digest`; counts `compiled` / `authored` / `shacl_af` / `heuristic` / `report_only`; `strata`; every rule's `definitions`; the same as `turtle`, to save and edit; `skipped` targets. |
 | `summary` | `adds`, `deletes`, `merges`, `nulls`, `conflicts`, `unexpressible`, `unplaceable`, `rounds`, `exhausted`, `elapsed_ms`. |
-| `validation` | With `validate: true`: `before` / `after` by severity, `residual` (up to 1000 results). |
+| `validation` | With `validate: true`: `before` / `after` by severity, `residual` (up to 1000 results, each with the `shapes_graph` that states its constraint) and `units`: how each [validation unit](shacl.md#how-a-profile-is-reported) came out after the repair, a shapes graph by itself or a requirement profile with its base. A unit whose shapes selected no node is `nothing_checked`; a profile whose base the caller may not read is `withheld`. |
 | `actions` | One per patch line (up to 10 000 inline): `op`, `graph`, `quad`, `rule`, `stratum`, `confidence`, `trigger` (`id`, `bindings`, `premises`), `violation` (the shape, path and constraint it answers), `explanation`. |
 | `merges`, `conflicts`, `unplaceable`, `unexpressible`, `report_only`, `per_rule` | What the chase merged, refused, could not place or write, left alone, and how often each rule fired. |
 | `prov` | The run as a PROV-O activity (Turtle). |
