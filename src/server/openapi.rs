@@ -1108,6 +1108,55 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
     ]);
     mount(
         paths,
+        "/api/datasets/:dataset_id/profiles/instance",
+        vec![(
+            M::Get,
+            o(
+                "Datasets",
+                "One instance against the requirement profiles",
+                "How one instance stands against every requirement profile of the dataset. \
+                 Per profile: `classes`, the classes of the profile the instance belongs to \
+                 (by `rdf:type` with subclasses, or by the predicate a SPARQL target names), \
+                 each with `complete` and, per path, `required` and whether the instance has \
+                 it `filled`, read as the completeness counts read it; and `complete` for the \
+                 profile as a whole, `null` when the profile is not about this instance \
+                 (`classes` is then empty) or is `withheld` because a base of it is not the \
+                 caller's to read. It reads the instance's own statements, so its cost does \
+                 not follow the size of the dataset. A read, not a validation run: it records \
+                 nothing. `instance` is an IRI, or `_:label` for a blank node as the \
+                 completeness list names one; an instance the readable graphs say nothing of \
+                 belongs to no class. The instance is read in the dataset graphs the caller \
+                 may read (`partial: true` when that is not all of them) and the graphs of \
+                 the model version the dataset conforms to. `align=skos` follows the same \
+                 links as the completeness counts.",
+                vec![
+                    qp("instance", true, "IRI of the instance, or `_:label`"),
+                    qp("align", false, "`skos`: let aligned terms count too"),
+                    qp(
+                        "lang",
+                        false,
+                        "Language of labels and titles (default `en`)",
+                    ),
+                ],
+                vec![
+                    (
+                        "200",
+                        "`{dataset, instance, partial, profiles: [{profile, title, profile_of, \
+                         withheld, complete, classes: [{class, shape, label, complete, \
+                         properties: [{path, label, min, required, filled}]}]}]}`",
+                    ),
+                    (
+                        "400",
+                        "`instance` is missing or no IRI, or `align` is unknown",
+                    ),
+                    ("404", "Dataset not found or not visible"),
+                ],
+                false,
+            ),
+        )],
+    );
+    mount(
+        paths,
         "/api/datasets/:dataset_id/profiles/completeness",
         vec![(
             M::Get,
@@ -2295,6 +2344,12 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
                     ),
                     qp("align", false, "`skos`: give aligned terms"),
                     qp(
+                        "unasked",
+                        false,
+                        "`true`: per class, also the paths the base shape lists that the \
+                         profile does not ask for (`unasked`)",
+                    ),
+                    qp(
                         "lang",
                         false,
                         "Language of labels and titles (default `en`)",
@@ -2306,12 +2361,13 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
                         "`{dataset | model, version, profiles: [{graph_iri, title, description, \
                          version, source, profile_of, withheld, classes: [{class, shape, label, \
                          properties: [{path, label, min, max, required, in_base, base: {min, \
-                         max, datatype, node_kind}}]}], findings: [{code, shape, path, \
-                         message}]}]}`",
+                         max, datatype, node_kind}}], unasked?: [{path, label, base}]}], \
+                         findings: [{code, shape, path, message}]}]}`",
                     ),
                     (
                         "400",
-                        "Neither or both of `dataset` and `model`, or an unknown `align`",
+                        "Neither or both of `dataset` and `model`, or an unknown `align` or \
+                         `unasked`",
                     ),
                     (
                         "403",

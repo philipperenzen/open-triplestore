@@ -1211,7 +1211,10 @@
       "shexTileDesc": "Valideren tegen een ShEx-schema",
       "patchTile": "RDF Patch",
       "patchTileDesc": "Patches toepassen, het patchlogboek bekijken",
-      "openShex": "ShEx-validatie"
+      "openShex": "ShEx-validatie",
+      "completeness": "Compleetheid",
+      "openProfileMatrix": "Eigenschappen per profiel",
+      "completenessHint": "Per eisenprofiel: het aandeel verplichte waarden dat is ingevuld, per klasse. Open een klasse voor de eigenschappen en voor de instanties waarbij een waarde ontbreekt."
     },
     "validation": {
       "title": "SHACL-validatie",
@@ -2401,7 +2404,11 @@
       "dependents": "Gebruikt door {count} dataset(s)",
       "dependentBehind": "Vastgepind op een oudere versie — laatst gepubliceerd is {latest}",
       "dependentCurrent": "Vastgepind op de laatst gepubliceerde versie",
-      "versionFieldLabel": "Versie"
+      "versionFieldLabel": "Versie",
+      "openProfileMatrix": "Profielen",
+      "openProfileMatrixTitle": "Open de matrix van eigenschappen tegen de eisenprofielen van deze versie",
+      "profileOfTitle": "Eisenprofiel op {base}",
+      "profileBadge": "profiel"
     },
     "modelDiff": {
       "heading": "Verschil:",
@@ -2489,7 +2496,9 @@
       "backToModel": "Terug naar Model",
       "version": "Versie",
       "noVersions": "Geen versies gevonden voor dit model.",
-      "loadFailed": "Laden van model mislukt"
+      "loadFailed": "Laden van model mislukt",
+      "profilesInVersion": "{count, plural, one {Deze versie bevat # eisenprofiel.} other {Deze versie bevat # eisenprofielen.}}",
+      "openProfileMatrix": "Eigenschappen per profiel"
     },
     "oAuthCallback": {
       "processing": "Aanmelden verwerken…",
@@ -3790,6 +3799,33 @@
       "allGraphs": "Alle grafen",
       "rowCount": "{shown} van {count} wijzigingen",
       "more": "Meer tonen"
+    },
+    "profileMatrix": {
+      "title": "Eigenschappen per profiel",
+      "crumbDatasets": "Datasets",
+      "crumbModels": "Modellen",
+      "colProperty": "Eigenschap",
+      "colIri": "Pad",
+      "leadDataset": "Voor één klasse: de eigenschappen tegen de eisenprofielen die voor deze dataset gelden. Lees een rij om te zien welk doel een eigenschap nodig heeft; houd twee profielen over en toon wat ze allemaal vragen om te zien wat ze gemeen hebben.",
+      "leadModel": "Voor één klasse: de eigenschappen tegen de eisenprofielen in deze modelversie. Lees een rij om te zien welk doel een eigenschap nodig heeft; houd twee profielen over en toon wat ze allemaal vragen om te zien wat ze gemeen hebben.",
+      "version": "Versie {version}",
+      "noneDataset": "Voor deze dataset geldt geen eisenprofiel.",
+      "noneModel": "Deze modelversie bevat geen eisenprofiel.",
+      "withheld": "{count, plural, one {# profiel is weggelaten: het bouwt} other {# profielen zijn weggelaten: ze bouwen}} voort op een shape-graaf die u niet mag lezen.",
+      "class": "Klasse",
+      "show": "Toon",
+      "showAll": "Alle eigenschappen",
+      "showAsked": "Gevraagd door ten minste één profiel",
+      "showShared": "Gevraagd door elk getoond profiel",
+      "downloadCsv": "CSV downloaden",
+      "profiles": "Profielen",
+      "aboutClass": "Eigenschappen van {cls}",
+      "aboutShape": "Eigenschappen van shape {shape}",
+      "rowCount": "{shown} van {total} getoond",
+      "noColumns": "Kies ten minste één profiel.",
+      "noRows": "Geen eigenschap past bij dit filter.",
+      "colAskedBy": "Gevraagd door",
+      "askedBy": "{count} van {total}"
     }
   },
   "toast": {
@@ -5567,7 +5603,95 @@
       "showInstances": "Toon wat hiermee getypeerd is",
       "conformingDatasets": "Datasets die aan dit model conformeren",
       "conformsToVersion": "versie {version}",
-      "otherVersions": "ook in {count, plural, one {# andere versie} other {# andere versies}}"
+      "otherVersions": "ook in {count, plural, one {# andere versie} other {# andere versies}}",
+      "profilesLabel": "Eisenprofielen",
+      "profileComplete": "compleet",
+      "profileMissing": "mist"
+    },
+    "profiles": {
+      "ask": {
+        "required": "Verplicht",
+        "optional": "Optioneel",
+        "none": "Niet gevraagd"
+      },
+      "picker": {
+        "label": "Profiel",
+        "none": "Geen profiel"
+      },
+      "classPanel": {
+        "pickerLabel": "Toon wat een profiel vraagt",
+        "pickerNone": "Alle klassen en eigenschappen",
+        "filtered": "{count, plural, one {# klasse} other {# klassen}} waarvan dit profiel iets vraagt. De overige klassen en eigenschappen zijn verborgen.",
+        "unknownClasses": "Het profiel vraagt ook naar klassen die dit model niet definieert:",
+        "asksNothing": "Het gekozen profiel vraagt geen van de eigenschappen van deze klasse.",
+        "alsoAsked": "Gevraagd door een profiel, hierboven niet vermeld",
+        "notOnClass": "Geen eigenschap van deze klasse"
+      },
+      "effective": {
+        "conforms": "Voldoet",
+        "doesNotConform": "Voldoet niet ({count})",
+        "nothingChecked": "Niets gecontroleerd",
+        "withheld": "Niet gevalideerd",
+        "base": "Basis",
+        "elsewhere": "hier geen shape-graaf",
+        "elsewhereTitle": "Het profiel noemt deze graaf als basis. Hij staat niet tussen de shape-grafen van deze dataset.",
+        "baseWithheld": "Een basis die u niet mag lezen",
+        "profilesOn": "Profielen op deze basis",
+        "profile": "Profiel",
+        "fromModel": "uit het model",
+        "fromModelTitle": "Dit profiel hoort bij de modelversie waaraan de dataset conformeert."
+      },
+      "completeness": {
+        "partial": "Niet elke graaf van deze dataset is voor u leesbaar. De aantallen gaan over wat u kunt lezen.",
+        "noClasses": "Dit profiel noemt geen klasse om te tellen.",
+        "notCounted": "niet geteld",
+        "noInstances": "geen instanties",
+        "shareLabel": "{percent}% van de verplichte waarden ingevuld",
+        "nothingRequired": "{count, plural, one {# instantie} other {# instanties}}, niets verplicht",
+        "completeOf": "{complete} van {count} compleet",
+        "colProperty": "Eigenschap",
+        "colAsk": "Gevraagd",
+        "colFilled": "Ingevuld",
+        "colMissing": "Ontbreekt",
+        "filledLabel": "Ingevuld bij {filled} van {count} instanties",
+        "filledOf": "{filled} van {count}",
+        "hideMissing": "Verbergen",
+        "showMissing": "Toon de {count, plural, one {# instantie} other {# instanties}}",
+        "noneMissing": "geen",
+        "missingHead": "Instanties zonder {property}: {from}–{to} van {total}",
+        "previous": "Vorige",
+        "next": "Volgende",
+        "withheld": "Niet geteld. Dit profiel bouwt voort op een shape-graaf die u niet mag lezen."
+      },
+      "overlay": {
+        "tab": "Profiel",
+        "tabTitle": "Het profiel naast de basis die het inperkt",
+        "shapeNotInBase": "De basis heeft geen shape met deze IRI, dus deze shape selecteert niets.",
+        "noResolvableTarget": "De shape in de basis heeft geen doel dat de store kan herleiden, dus er wordt niets gecontroleerd.",
+        "pathNotInBase": "De shape in de basis heeft geen eigenschap met dit pad.",
+        "minBelowBase": "Minimum {profile} ligt onder het minimum {base} van de basis; de basis blijft {base} vragen.",
+        "maxAboveBase": "Maximum {profile} ligt boven het maximum {base} van de basis; de basis staat hooguit {base} toe.",
+        "lead": "Deze graaf is een eisenprofiel",
+        "onBase": "op",
+        "explain": "Het herhaalt shapes van de basis onder dezelfde IRI en scherpt hun kardinaliteit aan. De kardinaliteit en het type van de basis staan er ter vergelijking bij; het minimum en maximum van het profiel zijn hier te bewerken.",
+        "parseError": "De Turtle is niet te parsen, dus er valt in de tabel niets te bewerken. Herstel dit in de bronweergave.",
+        "empty": "Dit profiel herhaalt nog geen shape.",
+        "about": "over",
+        "noEntries": "Deze shape herhaalt geen eigenschap.",
+        "colProperty": "Eigenschap",
+        "groupBase": "Basis (alleen-lezen)",
+        "groupProfile": "Dit profiel",
+        "colCardinality": "Kardinaliteit",
+        "colType": "Type",
+        "colMin": "Min",
+        "colMax": "Max",
+        "colReads": "Leest als",
+        "pathFromBase": "pad overgenomen uit de basis",
+        "notInBase": "niet in de basis",
+        "baseUnknown": "nog niet bekend; sla op om met de basis te vergelijken",
+        "minFor": "Minimumaantal voor {property}",
+        "maxFor": "Maximumaantal voor {property}"
+      }
     }
   },
   "viewer": {

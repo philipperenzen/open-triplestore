@@ -4,11 +4,13 @@
   import { classDetails, ancestorsOf } from '../../lib/ontology/class-details';
   import { renderClassExpr, renderRestriction } from '../../lib/ontology/dl-render';
   import { shortenIRI } from '../../lib/rdf-utils';
-  import { ChevronRight, ChevronDown, Layers } from 'lucide-svelte';
+  import { ChevronRight, ChevronDown, Layers, TriangleAlert } from 'lucide-svelte';
   import { t } from 'svelte-i18n';
   import TermDefinitionCard from './TermDefinitionCard.svelte';
   import ClassFeatures from './ClassFeatures.svelte';
   import ClassInstances from './ClassInstances.svelte';
+  import ProfilePicker from '../profiles/ProfilePicker.svelte';
+  import { classesOf, type Profile } from '../../lib/shaclProfiles';
 
   export let classes: ClassEntry[] = [];
   export let onOpen: (_iri: string) => void = () => {};
@@ -20,13 +22,29 @@
   export let resourceGraph: string = '';
   /** The class to open on (a deep link): selected once, when it is known. */
   export let initialSelected: string = '';
+  /**
+   * The requirement profiles in scope. With any, a picker above the tree
+   * filters it to the classes one profile asks something of, and the class
+   * pane shows a column per profile.
+   */
+  export let profiles: Profile[] = [];
 
   let selectedIri = '';
   let expanded = new Set<string>();
   let listEl: HTMLElement;
 
-  $: byIri = new Map(classes.map(c => [c.iri, c]));
-  $: roots = classes.filter(c =>
+  // The picked profile (its graph IRI), or '' for the whole model.
+  let pickedProfile = '';
+  $: picked = profiles.find(p => p.graph_iri === pickedProfile && !p.withheld) || null;
+  $: askedClasses = picked ? classesOf(picked) : null;
+  $: shown = askedClasses ? classes.filter(c => askedClasses.has(c.iri)) : classes;
+  // Classes the profile names that this model does not hold.
+  $: unknownClasses = askedClasses && model
+    ? [...askedClasses].filter(c => !model.classes.has(c))
+    : [];
+
+  $: byIri = new Map(shown.map(c => [c.iri, c]));
+  $: roots = shown.filter(c =>
     c.parents.length === 0 || !c.parents.some(p => byIri.has(p))
   );
   // A class reached from the detail pane may be hidden by the current filter;
@@ -72,6 +90,25 @@
 
 <div class="cap">
   <div class="cap-list" bind:this={listEl}>
+    {#if profiles.length > 0}
+      <div class="cap-profiles">
+        <ProfilePicker {profiles} value={pickedProfile} onChange={(g) => (pickedProfile = g)}
+          id="class-panel-profile"
+          label={$t('components.profiles.classPanel.pickerLabel')}
+          none={$t('components.profiles.classPanel.pickerNone')} />
+        {#if picked}
+          <p class="cap-note">{$t('components.profiles.classPanel.filtered', { values: { count: shown.length } })}</p>
+          {#if unknownClasses.length > 0}
+            <p class="cap-note warn" role="note">
+              <TriangleAlert size={12} />
+              <span>{$t('components.profiles.classPanel.unknownClasses')}
+                {#each unknownClasses as c, i (c)}{i > 0 ? ', ' : ''}<code title={c}>{shortenIRI(c)}</code>{/each}
+              </span>
+            </p>
+          {/if}
+        {/if}
+      </div>
+    {/if}
     <ul class="tree">
       {#each roots as r (r.iri)}
         {@render node(r, 0)}
@@ -172,7 +209,7 @@
         </section>
       </div>
       {#if model && details}
-        <ClassFeatures {model} {details} classIri={selected.iri}
+        <ClassFeatures {model} {details} classIri={selected.iri} {profiles} {pickedProfile}
           onSelectClass={selectClass} {onOpenProperty} {onOpenShape} {onOpen} />
         <ClassInstances {model} classIri={selected.iri} {resourceGraph} />
       {/if}
@@ -183,9 +220,10 @@
 
 {#snippet node(c, depth)}
   {@const exp = expanded.has(c.iri)}
+  {@const opens = picked ? c.children.some(ch => byIri.has(ch)) : c.children.length > 0}
   <li class="node">
     <div class="row" class:active={c.iri === selectedIri} data-class-iri={c.iri}>
-      {#if c.children.length > 0}
+      {#if opens}
         <button class="t-toggle" on:click={() => toggle(c.iri)}>
           {#if exp}<ChevronDown size={11} />{:else}<ChevronRight size={11} />{/if}
         </button>
@@ -229,6 +267,11 @@
   .inst-pill { background: #ede9fe; color: #6d28d9; font-size: 0.65rem; padding: 0 5px; border-radius: 999px; font-weight: 700; }
 
   .empty { color: #94a3b8; text-align: center; padding: 1rem; display: inline-flex; gap: 0.4rem; align-items: center; }
+  .cap-profiles { padding: 0.15rem 0.2rem 0.45rem; margin-bottom: 0.35rem; border-bottom: 1px solid var(--line-soft); }
+  .cap-note { margin: 0.3rem 0 0; font-size: 0.72rem; color: var(--ink-500); }
+  .cap-note.warn { display: flex; gap: 0.3rem; align-items: flex-start; color: #92400e; }
+  .cap-note.warn :global(svg) { flex-shrink: 0; margin-top: 0.1rem; }
+  :global(:is([data-theme="dark"], .dark)) .cap-note.warn { color: #fcd34d; }
 
   .head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; }
   .title { font-weight: 600; font-size: 0.95rem; color: #1e293b; word-break: break-all; }

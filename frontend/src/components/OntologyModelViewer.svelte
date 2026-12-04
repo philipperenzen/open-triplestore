@@ -46,6 +46,8 @@
    * leaves the view as it is.
    */
   export let initialTerm: string = '';
+  /** The requirement profiles in scope: the class panel shows one column each. */
+  export let profiles: any[] = [];
   let activeTab: Tab = initialTab;
   $: if (initialTab) activeTab = initialTab;
 
@@ -263,6 +265,7 @@
         onOpenShape={openShape}
         resourceGraph={graphIri}
         initialSelected={initialClass}
+        {profiles}
       />
     {:else if activeTab === 'properties' || activeTab === 'axioms'}
       <PropertyAxiomPanel properties={view.properties} onOpen={viewResource} bind:selectedIri={selectedProperty} />
