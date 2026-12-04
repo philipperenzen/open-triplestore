@@ -163,6 +163,19 @@ impl Compiled {
         self.report_only.extend(other.report_only);
         self.skipped.extend(other.skipped);
     }
+
+    /// This compilation less what `seen` holds of an earlier one, which it
+    /// then joins: two profiles of one base each compile the base's shapes,
+    /// to the same rules under the same names.
+    pub fn without(mut self, seen: &mut HashSet<String>) -> Self {
+        self.rules.retain(|r| !seen.contains(&r.iri));
+        self.report_only.retain(|r| !seen.contains(&r.rule));
+        self.skipped.retain(|s| !seen.contains(s));
+        seen.extend(self.rules.iter().map(|r| r.iri.clone()));
+        seen.extend(self.report_only.iter().map(|r| r.rule.clone()));
+        seen.extend(self.skipped.iter().cloned());
+        self
+    }
 }
 
 fn short_hash(parts: &[&str]) -> String {
@@ -303,6 +316,9 @@ struct ShaclCompiler<'a> {
     closure_graphs: &'a [String],
     policies: Policies,
     shapes: &'a [Shape],
+    /// The shapes are several shapes graphs read as one: a requirement
+    /// profile and its base.
+    union: bool,
     out: Compiled,
     seen_report: HashSet<String>,
 }
@@ -315,15 +331,56 @@ pub fn compile_shapes(
     policies: Policies,
 ) -> Result<Compiled, String> {
     let shapes = crate::shacl::engine::load_shapes(store, shapes_graph)?;
+    Ok(compile_loaded(
+        store,
+        &shapes,
+        closure_graphs,
+        policies,
+        false,
+    ))
+}
+
+/// Compile the shapes graphs of one validation unit of the sandbox, read as
+/// one ([`crate::shacl::profiles`]): a requirement profile and its base.
+///
+/// A profile restates node shapes of its base and names no target, so
+/// compiled by itself it yields no rule. Read with its base a restated shape
+/// is one shape, as the validator reads it: the base's targets, the base's
+/// property shapes and the profile's. One graph compiles exactly as
+/// [`compile_shapes`] does.
+pub fn compile_shapes_union(
+    store: &TripleStore,
+    shapes_graphs: &[String],
+    closure_graphs: &[String],
+    policies: Policies,
+) -> Result<Compiled, String> {
+    let shapes = crate::shacl::engine::load_shapes_union(store, shapes_graphs)?;
+    Ok(compile_loaded(
+        store,
+        &shapes,
+        closure_graphs,
+        policies,
+        shapes_graphs.len() > 1,
+    ))
+}
+
+fn compile_loaded(
+    store: &TripleStore,
+    shapes: &[Shape],
+    closure_graphs: &[String],
+    policies: Policies,
+    union: bool,
+) -> Compiled {
     let mut c = ShaclCompiler {
         store,
         closure_graphs,
         policies,
-        shapes: &shapes,
+        shapes,
+        union,
         out: Compiled::default(),
         seen_report: HashSet::new(),
     };
-    for shape in &shapes {
+    for shape in shapes {
         if shape.deactivated || shape.targets.is_empty() {
             continue;
         }
@@ -332,7 +389,7 @@ pub fn compile_shapes(
             c.shape_constraints(shape, &focus, 0, &mut visiting);
         }
     }
-    Ok(c.out)
+    c.out
 }
 
 impl<'a> ShaclCompiler<'a> {
@@ -481,14 +538,32 @@ impl<'a> ShaclCompiler<'a> {
         for c in &shape.constraints {
             self.node_constraint(shape, c, focus, repairable, depth, visiting);
         }
-        for ps in &shape.property_shapes {
+        for (i, ps) in shape.property_shapes.iter().enumerate() {
             let source = ps.iri.clone().unwrap_or_else(|| shape.iri.clone());
             let repairable = ps
                 .severity
                 .as_deref()
                 .or(shape.severity.as_deref())
                 .is_none_or(|s| s.ends_with("Violation"));
-            self.property_shape(&source, ps, focus, repairable, depth, visiting);
+            // What the shape's other property shapes say of the same path.
+            // A profile gives a restated shape a property shape of its own
+            // that holds a cardinality only; what a value of the path has to
+            // be is in the base's. Read as one shapes graph both bind the
+            // same values, so a value the one asks for has to satisfy the
+            // other. One shapes graph is compiled a property shape at a
+            // time, as it always was.
+            let same_path: Vec<Constraint> = if self.union {
+                shape
+                    .property_shapes
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, other)| *j != i && !other.deactivated && other.path == ps.path)
+                    .flat_map(|(_, other)| other.constraints.iter().cloned())
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            self.property_shape(&source, ps, &same_path, focus, repairable, depth, visiting);
         }
     }
 
@@ -578,7 +653,7 @@ impl<'a> ShaclCompiler<'a> {
             }
             Constraint::Property(ps) => {
                 let source = ps.iri.clone().unwrap_or_else(|| shape.iri.clone());
-                self.property_shape(&source, ps, focus, true, depth, visiting);
+                self.property_shape(&source, ps, &[], focus, true, depth, visiting);
             }
             other => {
                 let reason = report_reason(other);
@@ -619,10 +694,15 @@ impl<'a> ShaclCompiler<'a> {
         }
     }
 
+    /// The constraints of one property shape. `same_path` are the
+    /// constraints the same shape's other property shapes put on the same
+    /// path, when a profile and its base are compiled as one (else none).
+    #[allow(clippy::too_many_arguments)]
     fn property_shape(
         &mut self,
         source: &str,
         ps: &PropertyShape,
+        same_path: &[Constraint],
         focus: &Focus,
         repairable: bool,
         depth: usize,
@@ -652,8 +732,13 @@ impl<'a> ShaclCompiler<'a> {
                 continue;
             }
             match c {
-                Constraint::MinCount(n) => {
+                Constraint::MinCount(n) if same_path.is_empty() => {
                     self.min_count(source, &step, *n, &ps.constraints, focus, text)
+                }
+                Constraint::MinCount(n) => {
+                    let mut siblings = ps.constraints.clone();
+                    siblings.extend(same_path.iter().cloned());
+                    self.min_count(source, &step, *n, &siblings, focus, text)
                 }
                 Constraint::HasValue(v) => self.has_value(source, &step, v, focus, text),
                 Constraint::Class(class) => {
@@ -753,7 +838,7 @@ impl<'a> ShaclCompiler<'a> {
                     if depth < MAX_DEPTH {
                         let vf = self.value_focus(focus, &step, depth);
                         let src = nested.iri.clone().unwrap_or_else(|| source.to_string());
-                        self.property_shape(&src, nested, &vf, true, depth + 1, visiting);
+                        self.property_shape(&src, nested, &[], &vf, true, depth + 1, visiting);
                     }
                 }
                 Constraint::In(members) if members.len() == 1 => {
@@ -761,6 +846,7 @@ impl<'a> ShaclCompiler<'a> {
                     if !ps
                         .constraints
                         .iter()
+                        .chain(same_path)
                         .any(|c| matches!(c, Constraint::MinCount(n) if *n >= 1))
                     {
                         self.report(
@@ -1712,6 +1798,7 @@ pub fn import_shacl_af(
             closure_graphs,
             policies: Policies::default(),
             shapes: &[],
+            union: false,
             out: Compiled::default(),
             seen_report: HashSet::new(),
         };

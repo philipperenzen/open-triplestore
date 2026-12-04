@@ -695,13 +695,30 @@ What a run does, in order:
    validated once. A gate that cannot be evaluated refuses the promotion,
    exactly as the Graph Store write gate does. The gate applies to the swap,
    not to every batch.
+
+   When the mapping's shapes graph is a
+   [requirement profile](shacl.md#requirement-profiles), it is validated
+   together with its base, as one shapes graph: by itself a profile names no
+   target and every candidate would pass. The base is looked for among the
+   graphs and shapes graphs of the bound dataset and the model version that
+   dataset conforms to, as far as whoever started the run may read them, or
+   is a graph the profile names that they may read. A base they may not read
+   is not read on their behalf: the gate then cannot be evaluated and the
+   run fails.
+
+   A pass says only what was looked at. When every gate that applied
+   checked nothing (its shapes, for a profile the shapes it restates,
+   selected no node of the candidate), the run's `shacl` summary carries
+   `"nothing_checked": true` beside `"conforms": true`.
 4. **Swap.** The candidate takes the production role for that datasource in a
    single update, so a reader sees either the old graph or the new one. The
    previous graph is **kept**, demoted, and unregistered from the dataset.
 
 A failing gate answers **422** with the report and the run record. Production
 is untouched, and the candidate graph stays for inspection — `graph_triples` on
-the run tells you it is still there.
+the run tells you it is still there. The report's `units` say per shapes
+graph, or profile with its base, how it came out, and each result names the
+`shapes_graph` that states its constraint.
 
 ```bash
 # Roll back: re-point, never re-run.
@@ -917,6 +934,18 @@ mapping's shapes graph, else the model version's (`model` + `model_version`,
 from the request or the mapping). With none, nothing is validated, and the
 response says so in `warnings` rather than reporting a conforming sample.
 
+A [requirement profile](shacl.md#requirement-profiles) among them is
+validated **together with its base**, as one shapes graph: by itself a
+profile names no target, selects no node and would report every sample as
+conforming. The base is one of the shapes graphs that apply, or a graph the
+profile names that the caller may read (next paragraph). `shapes_graphs` in
+the response lists every graph the sample was validated against, bases
+included, and `report.units` says per shapes graph, or profile with its
+base, how it came out; every result carries the `shapes_graph` that states
+its constraint. A profile whose own shapes select no node of the sample is
+`nothing_checked`, and a warning says so. A profile whose base the caller
+may not read is left out, never validated without it, with a warning.
+
 A report names its shapes, their paths and messages, so a dry run is shaped
 only by graphs its caller may read, whoever named them: the request, or the
 mapping, which a proposer writes too. A named shapes graph must be readable by
@@ -939,7 +968,8 @@ subject is never a pattern, whatever share of its type it is.
 
 **The response** carries the classification (`mapping_defects`, `data_issues`,
 each with the shape, path, constraint, message, affected and population
-counts, share and the first focus nodes), the merged validation `report`,
+counts, share and the first focus nodes), the merged validation `report`
+(with its `units`),
 `entities` — each subject with its types, its own Turtle and the violations
 that name it — what each triples map contributed (`sampled_rows`,
 `pulled_in_rows`, `triples`), the total `rows` and `triples`, `data_errors` —

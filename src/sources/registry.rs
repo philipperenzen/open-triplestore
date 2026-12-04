@@ -535,6 +535,9 @@ pub fn put_run(store: &TripleStore, r: &RunRecord) -> Result<(), String> {
             "    ds:violations \"{}\"^^xsd:integer ;\n",
             r.violations
         ));
+        if r.nothing_checked {
+            body.push_str("    ds:nothingChecked \"true\"^^xsd:boolean ;\n");
+        }
     }
     if let Some(e) = &r.error {
         body.push_str(&format!("    ds:error {} ;\n", lit(e)));
@@ -581,8 +584,8 @@ pub fn put_run(store: &TripleStore, r: &RunRecord) -> Result<(), String> {
 fn run_select(filter: &str) -> String {
     format!(
         "{}SELECT ?id ?source ?mapping ?version ?modelVersion ?status ?mode ?rows ?triples ?duration \
-         ?started ?ended ?actor ?conforms ?violations ?error ?previous ?watermark ?members \
-         ?dataErrors ?dataErrorRows WHERE {{ GRAPH <{SOURCES_GRAPH}> {{\n\
+         ?started ?ended ?actor ?conforms ?violations ?nothingChecked ?error ?previous ?watermark \
+         ?members ?dataErrors ?dataErrorRows WHERE {{ GRAPH <{SOURCES_GRAPH}> {{\n\
            ?a a ds:Run ; ds:id ?id ; ds:source ?source ;\n\
               ds:status ?status ; ds:mode ?mode ; prov:startedAtTime ?started .\n\
            OPTIONAL {{ ?a ds:mapping ?mapping . ?a prov:used ?v . ?v a ds:MappingVersion ; ds:version ?version }}\n\
@@ -595,6 +598,7 @@ fn run_select(filter: &str) -> String {
            OPTIONAL {{ ?a prov:wasAssociatedWith ?actor }}\n\
            OPTIONAL {{ ?a ds:conforms ?conforms }}\n\
            OPTIONAL {{ ?a ds:violations ?violations }}\n\
+           OPTIONAL {{ ?a ds:nothingChecked ?nothingChecked }}\n\
            OPTIONAL {{ ?a ds:error ?error }}\n\
            OPTIONAL {{ ?a ds:previousGraph ?previous }}\n\
            OPTIONAL {{ ?a ds:watermark ?watermark }}\n\
@@ -630,6 +634,7 @@ fn row_to_run(row: &HashMap<String, String>) -> RunRecord {
         actor: get("actor"),
         conforms: get("conforms").map(|v| v == "true"),
         violations: get("violations").and_then(|v| v.parse().ok()).unwrap_or(0),
+        nothing_checked: get("nothingChecked").is_some_and(|v| v == "true"),
         error: get("error"),
         watermark: get("watermark"),
         ldes_members: get("members").and_then(|v| v.parse().ok()).unwrap_or(0),
@@ -969,6 +974,21 @@ mod tests {
         assert_eq!(rejected.status, Some(RunStatus::Rejected));
         assert_eq!(rejected.violations, 7);
         assert!(list_runs(&store, Some("nope")).is_empty());
+
+        // A pass that checked nothing is kept as one; any other run is not.
+        assert!(!back.nothing_checked && !rejected.nothing_checked);
+        put_run(
+            &store,
+            &RunRecord {
+                nothing_checked: true,
+                ..sample_run("r3", RunStatus::Succeeded)
+            },
+        )
+        .unwrap();
+        let unchecked = get_run(&store, "r3").unwrap();
+        assert_eq!(unchecked.conforms, Some(true));
+        assert!(unchecked.nothing_checked);
+        assert_eq!(list_runs(&store, Some("legacy")).len(), 3);
 
         // The PROV shape a consumer follows: one activity, what it used, what
         // it generated, and its interval.

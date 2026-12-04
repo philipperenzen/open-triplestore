@@ -4,6 +4,8 @@
 //! idempotent, and how it is kept, reviewed and applied.
 
 mod common;
+#[path = "common/profile_fixture.rs"]
+mod profile_fixture;
 
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
@@ -13,6 +15,7 @@ use open_triplestore::auth::models::{GraphKind, OwnerType, ResourceRole, SystemR
 use open_triplestore::server::AppState;
 use oxigraph::io::RdfFormat;
 use oxigraph::sparql::QueryResults;
+use profile_fixture as pf;
 use serde_json::{json, Value};
 use tower::ServiceExt as _;
 
@@ -461,6 +464,201 @@ async fn a_proposal_carries_a_patch_and_explains_every_line() {
     assert!(patch.contains("H complete \"true\" ."));
     assert!(patch.contains("H engine \"ots-chase/0.1\" ."));
     assert!(r["prov"].as_str().unwrap().contains("prov:Activity"));
+}
+
+// ── Requirement profiles ────────────────────────────────────────────────────
+
+/// `POST /api/datasets/bridges/repair` on the profile fixture's dataset.
+async fn repair_bridges(state: &AppState, token: &str, body: Value) -> (StatusCode, Value, String) {
+    let (s, text) = send(
+        &test_app(state.clone()),
+        Method::POST,
+        "/api/datasets/bridges/repair",
+        Some(token),
+        Some(body),
+        None,
+    )
+    .await;
+    let v = serde_json::from_str(&text).unwrap_or(Value::Null);
+    (s, v, text)
+}
+
+/// The entry of `validation.units` for shapes graph `graph`.
+fn unit<'a>(r: &'a Value, graph: &str) -> &'a Value {
+    pf::entry(&r["validation"]["units"], "shapes_graph", graph)
+}
+
+/// A repair validates and compiles a requirement profile together with its
+/// base, as `POST …/validate` reads the two. A profile restates the base's
+/// shapes and names no target: by itself it selected no node, so the
+/// sandbox validated as if the profile asked for nothing and no rule was
+/// compiled for what it requires.
+#[tokio::test]
+async fn a_profile_is_validated_and_compiled_with_its_base() {
+    let (state, alice, _) = pf::fixture();
+    let (s, r, text) = repair_bridges(&state, &alice, json!({ "validate": true })).await;
+    assert_eq!(s, StatusCode::OK, "{text}");
+    assert_eq!(r["partial"], false, "{text}");
+
+    // Before: the base misses a name on south and west; the asset list
+    // asks for it too; the inspection misses the date on south and west and
+    // the unit of sensor-2.
+    assert_eq!(r["validation"]["before"]["violation"], 7, "{text}");
+    // The unit of sensor-2 is the one value a rule can supply: the base
+    // says nothing a fresh node could not be. A name and a date are
+    // literals by the base, so the profiles' requirements stay as residue.
+    assert_eq!(r["summary"]["adds"], 1, "{text}");
+    assert_eq!(r["summary"]["nulls"], 1, "{text}");
+    let action = &r["actions"][0];
+    assert_eq!(action["graph"], pf::DATA, "{text}");
+    assert!(
+        action["quad"].as_str().unwrap().starts_with(&format!(
+            "<{}> <{}> ",
+            pf::SENSOR_2,
+            pf::UNIT
+        )),
+        "{text}"
+    );
+    assert_eq!(r["validation"]["after"]["violation"], 6, "{text}");
+
+    // The units, as a validation of the dataset reports them.
+    let units = r["validation"]["units"].as_array().expect("units");
+    assert_eq!(units.len(), 3, "{text}");
+    let base = unit(&r, pf::BASE);
+    assert_eq!(base["role"], "base", "{text}");
+    assert_eq!(base["results_count"], 2, "{text}");
+    let asset_list = unit(&r, pf::ASSET_LIST);
+    assert_eq!(asset_list["role"], "profile", "{text}");
+    assert_eq!(
+        asset_list["shapes_graphs"],
+        json!([pf::ASSET_LIST, pf::BASE]),
+        "{text}"
+    );
+    assert_eq!(asset_list["results_count"], 2, "{text}");
+    assert_eq!(asset_list["outcome"], "does_not_conform", "{text}");
+    let inspection = unit(&r, pf::INSPECTION);
+    assert_eq!(
+        inspection["shapes_graphs"],
+        json!([pf::INSPECTION, pf::BASE]),
+        "{text}"
+    );
+    assert_eq!(inspection["results_count"], 2, "after the repair: {text}");
+
+    // Every residual result names the graph that states its constraint.
+    let residual = r["validation"]["residual"].as_array().expect("residual");
+    assert_eq!(residual.len(), 6, "{text}");
+    for graph in [pf::BASE, pf::ASSET_LIST, pf::INSPECTION] {
+        assert_eq!(
+            residual
+                .iter()
+                .filter(|x| x["shapes_graph"] == graph)
+                .count(),
+            2,
+            "<{graph}>: {text}"
+        );
+    }
+
+    // What a profile requires and no rule can supply is reported, with the
+    // reason and the residual results it accounts for.
+    let inspected = r["report_only"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| {
+            e["path"] == format!("<{}>", pf::INSPECTED)
+                && e["source_constraint_component"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("MinCountConstraintComponent")
+        })
+        .unwrap_or_else(|| panic!("the inspection's requirement is reported: {text}"));
+    assert!(
+        inspected["reason"]
+            .as_str()
+            .unwrap()
+            .contains("never a literal"),
+        "{inspected}"
+    );
+    assert_eq!(inspected["triggers"], 2, "{inspected}");
+
+    // A repair with the base alone as its shapes proposes nothing: the
+    // base asks for no unit.
+    let (s, r, text) = repair_bridges(
+        &state,
+        &alice,
+        json!({ "validate": true, "shapes_graph": pf::BASE }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{text}");
+    assert_eq!(r["summary"]["adds"], 0, "{text}");
+    assert_eq!(r["validation"]["before"]["violation"], 2, "{text}");
+
+    // An explicit shapes graph that is a profile gets its base the same
+    // way, and reports the base's results with its own.
+    let (s, r, text) = repair_bridges(
+        &state,
+        &alice,
+        json!({ "validate": true, "shapes_graph": pf::INSPECTION }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{text}");
+    assert_eq!(r["summary"]["adds"], 1, "{text}");
+    assert_eq!(r["validation"]["before"]["violation"], 5, "{text}");
+    assert_eq!(r["validation"]["after"]["violation"], 4, "{text}");
+    let units = r["validation"]["units"].as_array().expect("units");
+    assert_eq!(units.len(), 1, "{text}");
+    assert_eq!(
+        units[0]["shapes_graphs"],
+        json!([pf::INSPECTION, pf::BASE]),
+        "{text}"
+    );
+}
+
+/// The base of a profile is read with the caller's rights. A profile whose
+/// base they may not read is neither validated nor compiled, never without
+/// its base: the proposal is partial, says a shapes graph was withheld, and
+/// carries nothing of the base.
+#[tokio::test]
+async fn a_profile_whose_base_the_caller_may_not_read_is_left_out_of_a_repair() {
+    let (state, alice, _) = pf::bare_fixture();
+    let admin = mint_token("adm", "admin", "super_admin");
+    pf::add_shapes(
+        &state,
+        "bridges",
+        pf::ASSET_LIST,
+        &pf::asset_list_ttl(pf::BASE),
+    );
+    // The base is a graph of a private dataset that is not alice's.
+    pf::make_dataset(&state, "standards", "adm", Visibility::Private);
+    pf::add_shapes(&state, "standards", pf::BASE, &pf::base_ttl());
+    state.auth_db.invalidate_accessible_graphs_cache();
+
+    let (s, r, text) = repair_bridges(&state, &alice, json!({ "validate": true })).await;
+    assert_eq!(s, StatusCode::OK, "{text}");
+    assert_eq!(r["partial"], true, "{text}");
+    assert_eq!(r["withheld"]["shapes"], 1, "{text}");
+    assert_eq!(r["summary"]["adds"], 0, "{text}");
+    let units = r["validation"]["units"].as_array().expect("units");
+    assert_eq!(units.len(), 1, "{text}");
+    assert_eq!(units[0]["shapes_graph"], pf::ASSET_LIST, "{text}");
+    assert_eq!(units[0]["outcome"], "withheld", "{text}");
+    assert_eq!(units[0]["shapes_graphs"], json!([pf::ASSET_LIST]), "{text}");
+    assert_eq!(r["validation"]["before"]["violation"], 0, "{text}");
+    assert!(
+        !text.contains(pf::BASE) && !text.contains("Bridge-name"),
+        "nothing of the base: {text}"
+    );
+
+    // Whoever may read the base gets the profile read with it.
+    let (s, r, text) = repair_bridges(&state, &admin, json!({ "validate": true })).await;
+    assert_eq!(s, StatusCode::OK, "{text}");
+    assert_eq!(r["partial"], false, "{text}");
+    assert_eq!(r["validation"]["before"]["violation"], 4, "{text}");
+    assert_eq!(
+        r["validation"]["units"][0]["shapes_graphs"],
+        json!([pf::ASSET_LIST, pf::BASE]),
+        "{text}"
+    );
 }
 
 #[tokio::test]

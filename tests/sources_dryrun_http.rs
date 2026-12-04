@@ -13,6 +13,8 @@
 //!   admin-gated like the rest of `/api/sources`.
 
 mod common;
+#[path = "common/profile_fixture.rs"]
+mod profile_fixture;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -22,6 +24,7 @@ use axum::http::{header, Method, Request, StatusCode};
 use axum::Router;
 use common::*;
 use open_triplestore::auth::models::SystemRole;
+use profile_fixture as pf;
 use serde_json::{json, Value};
 use tower::ServiceExt as _;
 
@@ -1013,4 +1016,185 @@ async fn a_dry_run_is_shaped_only_by_graphs_its_caller_may_read() {
     );
     let (_, _, txt) = dry_run(&app, &admin, "read-rule", body).await;
     assert!(txt.contains("RULE-MODEL"), "the admin's dry run: {txt}");
+}
+
+// ───────────────────────── Requirement profiles ─────────────────────────
+
+const CALIBRATION: &str = "http://example.org/shapes/profile/calibration";
+
+/// The fixture's bridges as a SQLite datasource.
+fn bridges_sqlite(name: &str) -> PathBuf {
+    let path = sources_dir().join(format!("{name}-{}.db", uuid::Uuid::new_v4()));
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(pf::BRIDGES_SQL)
+        .unwrap();
+    path
+}
+
+/// A dry run validates a requirement profile together with its base, as one
+/// shapes graph. The profile restates the base's shape and names no target:
+/// validated by itself it selected no node of the sample and the dry run
+/// reported a conforming sample whatever the mapping left out.
+#[tokio::test]
+async fn a_profile_is_dry_run_together_with_its_base() {
+    sources_dir();
+    let (state, token) = admin_state();
+    let app = test_app(state);
+    let db = bridges_sqlite("profile");
+    register_source(&app, &token, "profile", &db).await;
+    put_turtle(&app, &token, pf::BASE, &pf::base_ttl()).await;
+    put_turtle(&app, &token, pf::ASSET_LIST, &pf::asset_list_ttl(pf::BASE)).await;
+    let sample = |named: bool, shapes: &str| {
+        json!({ "rml": pf::bridges_rml("profile", named), "shapes_graph": shapes,
+                "sample_size": 3 })
+    };
+
+    // The mapping emits no name; the base and the asset list both need one
+    // of every bridge.
+    let (st, v, txt) = dry_run(&app, &token, "profile", sample(false, pf::ASSET_LIST)).await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(
+        v["shapes_graphs"],
+        json!([pf::ASSET_LIST, pf::BASE]),
+        "the base is read with the profile: {txt}"
+    );
+    assert_eq!(v["report"]["conforms"], false, "{txt}");
+    let results = v["report"]["results"].as_array().expect("results");
+    assert_eq!(results.len(), 6, "{txt}");
+    let stated_by = |graph: &str| {
+        results
+            .iter()
+            .filter(|r| r["shapes_graph"] == graph)
+            .count()
+    };
+    assert_eq!(stated_by(pf::ASSET_LIST), 3, "what the profile adds: {txt}");
+    assert_eq!(stated_by(pf::BASE), 3, "what the base asks: {txt}");
+    let units = v["report"]["units"].as_array().expect("units");
+    assert_eq!(units.len(), 1, "{txt}");
+    assert_eq!(units[0]["shapes_graph"], pf::ASSET_LIST, "{txt}");
+    assert_eq!(units[0]["role"], "profile", "{txt}");
+    assert_eq!(
+        units[0]["shapes_graphs"],
+        json!([pf::ASSET_LIST, pf::BASE]),
+        "{txt}"
+    );
+    assert_eq!(units[0]["title"], "Asset list", "{txt}");
+    assert_eq!(units[0]["focus_nodes"], 3, "{txt}");
+    assert_eq!(units[0]["outcome"], "does_not_conform", "{txt}");
+    // Every bridge of the sample misses its name: the mapping's fault.
+    assert!(
+        !v["classification"]["mapping_defects"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "{txt}"
+    );
+    assert!(
+        v["classification"]["data_issues"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "{txt}"
+    );
+
+    // With the name mapped the sample conforms, and it was looked at.
+    let (st, v, txt) = dry_run(&app, &token, "profile", sample(true, pf::ASSET_LIST)).await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(v["report"]["conforms"], true, "{txt}");
+    assert_eq!(v["report"]["units"][0]["outcome"], "conforms", "{txt}");
+    assert_eq!(v["report"]["units"][0]["focus_nodes"], 3, "{txt}");
+    assert!(!txt.contains("select no node"), "{txt}");
+
+    // A profile that restates the sensor's shape only: the sample holds no
+    // sensor, so it checked nothing, and the dry run says so rather than
+    // calling the sample conforming to it.
+    put_turtle(
+        &app,
+        &token,
+        CALIBRATION,
+        &pf::calibration_ttl(CALIBRATION, pf::BASE),
+    )
+    .await;
+    let (st, v, txt) = dry_run(&app, &token, "profile", sample(true, CALIBRATION)).await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(v["shapes_graphs"], json!([CALIBRATION, pf::BASE]), "{txt}");
+    assert_eq!(v["report"]["results_count"], 0, "{txt}");
+    let unit = &v["report"]["units"][0];
+    assert_eq!(unit["role"], "profile", "{txt}");
+    assert_eq!(unit["focus_nodes"], 0, "{txt}");
+    assert_eq!(unit["outcome"], "nothing_checked", "{txt}");
+    let warnings = v["warnings"].as_array().expect("warnings");
+    assert!(
+        warnings.iter().any(|w| {
+            let w = w.as_str().unwrap_or_default();
+            w.contains(CALIBRATION) && w.contains("select no node of the sample")
+        }),
+        "{txt}"
+    );
+}
+
+/// The base of a profile is read with the caller's rights, by the rule that
+/// decides which shapes graphs may shape their dry run at all. A profile
+/// whose base they may not read is not validated, never without its base,
+/// and nothing of the base is in the answer.
+#[tokio::test]
+async fn a_profile_whose_base_the_caller_may_not_read_shapes_no_dry_run() {
+    use open_triplestore::auth::models::{OwnerType, Visibility};
+    sources_dir();
+    let (state, admin) = admin_state();
+    let app = test_app(state.clone());
+    let db = bridges_sqlite("withheld-base");
+    register_source(&app, &admin, "withheld-base", &db).await;
+    put_turtle(&app, &admin, pf::BASE, &pf::base_ttl()).await;
+    put_turtle(&app, &admin, pf::ASSET_LIST, &pf::asset_list_ttl(pf::BASE)).await;
+    // A public dataset holds the profile for anyone to read, and its base
+    // as a private graph.
+    state
+        .auth_db
+        .create_dataset(
+            "pub-ds",
+            "pub-ds",
+            None,
+            OwnerType::User,
+            "adm",
+            Visibility::Public,
+            None,
+        )
+        .unwrap();
+    for g in [pf::ASSET_LIST, pf::BASE] {
+        state.auth_db.add_dataset_graph("pub-ds", g).unwrap();
+    }
+    state
+        .auth_db
+        .set_dataset_graph_private("pub-ds", pf::BASE, true)
+        .unwrap();
+    state.auth_db.invalidate_accessible_graphs_cache();
+    let proposer = proposer_token(&app, &state, "prop").await;
+
+    let body = json!({
+        "rml": pf::bridges_rml("withheld-base", false),
+        "shapes_graph": pf::ASSET_LIST, "sample_size": 3,
+    });
+    let (st, v, txt) = dry_run(&app, &proposer, "withheld-base", body.clone()).await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(v["shapes_graphs"], json!([]), "{txt}");
+    assert!(v["report"].is_null(), "nothing was validated: {txt}");
+    assert!(
+        txt.contains("is a profile of a shapes graph you may not read"),
+        "a warning says so: {txt}"
+    );
+    assert!(
+        !txt.contains(pf::BASE) && !txt.contains("Bridge-name"),
+        "nothing of the base: {txt}"
+    );
+
+    let (st, v, txt) = dry_run(&app, &admin, "withheld-base", body).await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(
+        v["shapes_graphs"],
+        json!([pf::ASSET_LIST, pf::BASE]),
+        "the admin's dry run: {txt}"
+    );
+    assert_eq!(v["report"]["results_count"], 6, "{txt}");
 }

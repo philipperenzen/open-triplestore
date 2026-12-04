@@ -13,6 +13,8 @@
 //!   graph inspectable.
 
 mod common;
+#[path = "common/profile_fixture.rs"]
+mod profile_fixture;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -21,6 +23,7 @@ use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
 use axum::Router;
 use common::*;
+use profile_fixture as pf;
 use serde_json::{json, Value};
 use tower::ServiceExt as _;
 
@@ -1035,6 +1038,134 @@ async fn failing_shacl_gate_leaves_production_untouched_and_keeps_candidate() {
         "candidate never joined the dataset"
     );
     assert!(entries.iter().any(|e| e["graph_iri"] == graph1));
+}
+
+/// A mapping whose shapes graph is a requirement profile gates its runs
+/// together with the profile's base. The profile restates the base's shape
+/// and names no target: validated by itself it selected no node and every
+/// run passed. A run that does pass having checked nothing says so.
+#[tokio::test]
+async fn a_profile_as_the_mappings_shapes_gates_a_run_with_its_base() {
+    sources_dir();
+    let (state, token) = admin_state();
+    let app = test_app(state);
+    let db = sources_dir().join(format!("bridges-{}.db", uuid::Uuid::new_v4()));
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(pf::BRIDGES_SQL)
+        .unwrap();
+    let (st, _, txt) = req(
+        &app,
+        Method::POST,
+        "/api/sources",
+        &token,
+        json!({
+            "id": "bridges", "name": "Bridges", "dialect": "sqlite",
+            "database": db.to_string_lossy(), "read_only": true, "statement_timeout_ms": 5000,
+        }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{txt}");
+    put_turtle(&app, &token, pf::BASE, &pf::base_ttl()).await;
+    put_turtle(&app, &token, pf::ASSET_LIST, &pf::asset_list_ttl(pf::BASE)).await;
+    let register = |id: &'static str, named: bool, shapes: &'static str| {
+        let app = app.clone();
+        let token = token.clone();
+        async move {
+            let (st, _, txt) = req(
+                &app,
+                Method::POST,
+                "/api/mappings",
+                &token,
+                json!({ "id": id, "title": id, "rml": pf::bridges_rml("bridges", named),
+                        "shapes_graph": shapes }),
+            )
+            .await;
+            assert_eq!(st, StatusCode::CREATED, "register mapping {id}: {txt}");
+        }
+    };
+    let run = |mapping: &'static str| {
+        let app = app.clone();
+        let token = token.clone();
+        async move {
+            req(
+                &app,
+                Method::POST,
+                "/api/sources/bridges/runs",
+                &token,
+                json!({ "mapping": mapping, "mode": "full" }),
+            )
+            .await
+        }
+    };
+
+    // The mapping emits no name: the base and the asset list both ask for
+    // one, and the run is refused by what each states.
+    register("unnamed", false, pf::ASSET_LIST).await;
+    let (st, rejected, txt) = run("unnamed").await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{txt}");
+    assert_eq!(rejected["run"]["status"], "rejected", "{txt}");
+    assert_eq!(rejected["report"]["conforms"], false, "{txt}");
+    let results = rejected["report"]["results"].as_array().expect("results");
+    assert_eq!(results.len(), 6, "{txt}");
+    assert_eq!(
+        results
+            .iter()
+            .filter(|r| r["shapes_graph"] == pf::ASSET_LIST)
+            .count(),
+        3,
+        "what the profile adds: {txt}"
+    );
+    let units = rejected["report"]["units"].as_array().expect("units");
+    assert_eq!(units.len(), 1, "{txt}");
+    assert_eq!(units[0]["shapes_graph"], pf::ASSET_LIST, "{txt}");
+    assert_eq!(units[0]["role"], "profile", "{txt}");
+    assert_eq!(
+        units[0]["shapes_graphs"],
+        json!([pf::ASSET_LIST, pf::BASE]),
+        "{txt}"
+    );
+    assert_eq!(units[0]["outcome"], "does_not_conform", "{txt}");
+    assert!(
+        rejected["run"]["shacl"]["nothing_checked"].is_null(),
+        "{txt}"
+    );
+
+    // With the name mapped the run passes, and it was checked.
+    register("named", true, pf::ASSET_LIST).await;
+    let (st, passed, txt) = run("named").await;
+    assert_eq!(st, StatusCode::CREATED, "{txt}");
+    assert_eq!(passed["status"], "succeeded", "{txt}");
+    assert_eq!(passed["shacl"]["conforms"], true, "{txt}");
+    assert!(passed["shacl"]["nothing_checked"].is_null(), "{txt}");
+
+    // A profile that restates the sensor's shape only selects no node of a
+    // run of bridges: the run passes, and says that nothing was checked.
+    let calibration = "http://example.org/shapes/profile/calibration";
+    put_turtle(
+        &app,
+        &token,
+        calibration,
+        &pf::calibration_ttl(calibration, pf::BASE),
+    )
+    .await;
+    register("unchecked", true, calibration).await;
+    let (st, unchecked, txt) = run("unchecked").await;
+    assert_eq!(st, StatusCode::CREATED, "{txt}");
+    assert_eq!(unchecked["status"], "succeeded", "{txt}");
+    assert_eq!(unchecked["shacl"]["conforms"], true, "{txt}");
+    assert_eq!(unchecked["shacl"]["nothing_checked"], true, "{txt}");
+    // The stored run says the same.
+    let (st, detail, txt) = req(
+        &app,
+        Method::GET,
+        &format!("/api/runs/{}", unchecked["id"].as_str().unwrap()),
+        &token,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(detail["shacl"]["nothing_checked"], true, "{txt}");
 }
 
 #[tokio::test]
