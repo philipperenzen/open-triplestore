@@ -18,12 +18,12 @@
   import StepIndicator from '../components/StepIndicator.svelte';
   import Select from '../components/Select.svelte';
   import PartialRunNote from '../components/PartialRunNote.svelte';
-  import { unwrapValidationRun } from '../lib/validationReport.js';
+  import { unwrapValidationRun, validationVerdict } from '../lib/validationReport.js';
   import {
     Upload, FileText, X, Link as LinkIcon, Terminal, Plus, ChevronRight, ChevronLeft,
     User, Building2, Database, Eye, Users, Lock, Check, AlertTriangle,
     Loader2, ExternalLink, BarChart3, RefreshCw, LayoutGrid, Zap, Target, Shield, Info, GitBranch, Tag,
-    Library, Sparkles,
+    Library, Sparkles, CircleAlert,
   } from 'lucide-svelte';
 
   let step = 1;
@@ -268,6 +268,8 @@ INTO GRAPH <http://example.org/import/loaded>`,
   let doValidate = false;
   let validationDatasetId = '';
   let preValidationResult = null;
+  // A run in which no shape selected a node conforms and is not a pass.
+  $: preValidationUnchecked = !!preValidationResult && !preValidationResult.error && validationVerdict(preValidationResult) === 'nothing_checked';
   let validating = false;
   let importing = false;
   let importResult = null;
@@ -2271,9 +2273,11 @@ INTO GRAPH <http://example.org/import/loaded>`,
                     </button>
                   </div>
                   {#if preValidationResult}
-                    <div class="flex items-center gap-2 p-3 rounded-xl {preValidationResult.error ? 'bg-red-50 text-red-800' : preValidationResult.conforms ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-800'}">
+                    <div class="flex items-center gap-2 p-3 rounded-xl {preValidationResult.error ? 'bg-red-50 text-red-800' : preValidationResult.conforms && !preValidationUnchecked ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-800'}">
                       {#if preValidationResult.error}
                         <AlertTriangle size={18} /> {preValidationResult.error}
+                      {:else if preValidationUnchecked}
+                        <CircleAlert size={18} /> <span><strong>{$i18nT('pages.validation.nothingChecked')}</strong>. {$i18nT('pages.validation.nothingCheckedHint')}</span>
                       {:else if preValidationResult.conforms}
                         <Check size={18} /> {$i18nT('pages.import.dataConforms')}
                       {:else}

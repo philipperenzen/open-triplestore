@@ -8,12 +8,13 @@
     listDatasets, listLatestValidationRuns, getLatestValidationRun, validateDataset,
     myDatasetUsage, getGeoStats,
   } from '../lib/api.js';
-  import { ShieldCheck, Check, X as XIcon, AlertTriangle, Clock, Workflow, Database, Loader2, ChevronRight, Play, RotateCw, FlaskConical, FileWarning, Info } from 'lucide-svelte';
+  import { ShieldCheck, Check, X as XIcon, AlertTriangle, Clock, Workflow, Database, Loader2, ChevronRight, Play, RotateCw, FlaskConical, FileWarning, Info, CircleAlert } from 'lucide-svelte';
   import { Link, navigate } from '../lib/router/index.js';
   import ShaclStudioNav from '../components/ShaclStudioNav.svelte';
   import IssueResults from '../components/IssueResults.svelte';
   import PartialRunNote from '../components/PartialRunNote.svelte';
-  import { unwrapValidationRun } from '../lib/validationReport.js';
+  import UncheckedProfilesNote from '../components/UncheckedProfilesNote.svelte';
+  import { unwrapValidationRun, validationVerdict, uncheckedProfiles, runCheckedNothing } from '../lib/validationReport.js';
   import { isAuthenticated, authInitialized, user } from '../lib/stores.js';
   import { t as i18nT } from 'svelte-i18n';
 
@@ -48,7 +49,7 @@
   $: if (selectedDatasetId) ensureGeoCap(selectedDatasetId);
   $: viewerEnabled = !!geoCap[selectedDatasetId];
 
-  // Active KPI filter: null | 'passed' | 'failed' | 'violations' | 'never'.
+  // Active KPI filter: null | 'passed' | 'failed' | 'violations' | 'unchecked' | 'never'.
   let filter = null;
   // Key of the row whose run/test is currently in flight (one at a time).
   let busyKey = null;
@@ -105,6 +106,9 @@
   })();
 
   const keyOf = (t) => `${t.kind}:${t.id}`;
+  // A run in which no shape selected a node conforms and is not a pass: it
+  // is neither passed nor failed, here and in the KPIs.
+  const uncheckedOf = (t) => !!t.run && runCheckedNothing(t.run);
   const ranAtOf = (t) => t.run ? (t.run.ran_at || t.run.run_timestamp || '') : '';
   // My usage signal for an item: frequency = highest use_count across its
   // datasets; recency = most recent last_used. Pipelines inherit from the
@@ -122,14 +126,15 @@
     const list = items.filter((t) => {
       if (f === 'never') return !t.run;
       if (!t.run) return false;                 // run-based views hide never-run
-      if (f === 'passed') return t.run.conforms;
+      if (f === 'passed') return t.run.conforms && !uncheckedOf(t);
       if (f === 'failed') return !t.run.conforms;
+      if (f === 'unchecked') return uncheckedOf(t);
       if (f === 'violations') return (t.run.violation_count || 0) > 0;
       return true;                              // no filter → anything with a run
     });
     const mid = $user?.id;
     const mine = (t) => t.owner_type === 'user' && mid && t.owner_id === mid;
-    const tier = (t) => !t.run ? 2 : (t.run.conforms ? 1 : 0);  // failed, passed, never
+    const tier = (t) => !t.run ? 3 : !t.run.conforms ? 0 : uncheckedOf(t) ? 1 : 2;  // failed, nothing checked, passed, never
     list.sort((a, b) => {
       if (tier(a) !== tier(b)) return tier(a) - tier(b);
       const am = mine(a), bm = mine(b);
@@ -148,11 +153,11 @@
 
   // KPI summary across all items with a run.
   $: summary = (() => {
-    const s = { total: 0, passed: 0, failed: 0, violations: 0, warnings: 0, infos: 0, never: 0 };
+    const s = { total: 0, passed: 0, failed: 0, unchecked: 0, violations: 0, warnings: 0, infos: 0, never: 0 };
     for (const t of items) {
       if (!t.run) { s.never++; continue; }
       s.total++;
-      if (t.run.conforms) s.passed++; else s.failed++;
+      if (!t.run.conforms) s.failed++; else if (uncheckedOf(t)) s.unchecked++; else s.passed++;
       s.violations += t.run.violation_count || 0;
       s.warnings += t.run.warning_count || 0;
       s.infos += t.run.info_count || 0;
@@ -163,7 +168,12 @@
 
   function toggleFilter(f) { filter = filter === f ? null : f; }
 
-  $: FILTER_LABEL = { passed: $i18nT('pages.shaclResults.filterPassed'), failed: $i18nT('pages.shaclResults.filterFailed'), violations: $i18nT('pages.shaclResults.filterWithViolations'), never: $i18nT('pages.shaclResults.filterNeverRun') };
+  $: FILTER_LABEL = { passed: $i18nT('pages.shaclResults.filterPassed'), failed: $i18nT('pages.shaclResults.filterFailed'), violations: $i18nT('pages.shaclResults.filterWithViolations'), unchecked: $i18nT('pages.validation.nothingChecked'), never: $i18nT('pages.shaclResults.filterNeverRun') };
+
+  // How the open report reads as a whole, and whether it names profiles
+  // that checked nothing or were not run.
+  $: selectedVerdict = selectedReport ? validationVerdict(selectedReport) : null;
+  $: selectedHasUncheckedProfiles = !!selectedReport && uncheckedProfiles(selectedReport).length > 0;
 
   function relativeTime(iso) {
     if (!iso) return '';
@@ -275,6 +285,12 @@
       <div class="kpi-icon kpi-warn"><AlertTriangle size={18} /></div>
       <div><div class="kpi-value">{summary.violations}</div><div class="kpi-label">{$i18nT('pages.shaclResults.totalViolations')}</div></div>
     </button>
+    {#if summary.unchecked > 0}
+      <button type="button" class="kpi-cell" class:active={filter === 'unchecked'} on:click={() => toggleFilter('unchecked')} title={$i18nT('pages.shaclResults.showNothingChecked')}>
+        <div class="kpi-icon kpi-unchecked"><CircleAlert size={18} /></div>
+        <div><div class="kpi-value">{summary.unchecked}</div><div class="kpi-label">{$i18nT('pages.validation.nothingChecked')}</div></div>
+      </button>
+    {/if}
     {#if summary.never > 0}
       <button type="button" class="kpi-cell" class:active={filter === 'never'} on:click={() => toggleFilter('never')} title={$i18nT('pages.shaclResults.showNeverRan')}>
         <div class="kpi-icon kpi-muted"><Clock size={18} /></div>
@@ -319,7 +335,7 @@
           {#each visible as t (keyOf(t))}
             {@const busy = busyKey === keyOf(t)}
             <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
-            <li class="run-row" class:selected={selected && selected.kind === t.kind && selected.id === t.id} class:clickable={!!t.run} on:click={() => drillInto(t)} role="button" tabindex="0" on:keydown={(e) => e.key === 'Enter' && drillInto(t)}>
+            <li class="run-row" class:stacked={uncheckedOf(t)} class:selected={selected && selected.kind === t.kind && selected.id === t.id} class:clickable={!!t.run} on:click={() => drillInto(t)} role="button" tabindex="0" on:keydown={(e) => e.key === 'Enter' && drillInto(t)}>
               <div class="run-kind">
                 {#if t.kind === 'pipeline'}<Workflow size={13} class="kicon" />{:else}<Database size={13} class="dicon" />{/if}
                 <span class="run-name">{t.name}</span>
@@ -328,6 +344,8 @@
               <div class="run-status">
                 {#if !t.run}
                   <span class="pill pill-muted"><Clock size={11} /> {$i18nT('pages.shaclResults.neverRun')}</span>
+                {:else if uncheckedOf(t)}
+                  <span class="pill pill-unchecked" title={$i18nT('pages.validation.nothingCheckedHint')}><CircleAlert size={11} /> {$i18nT('pages.validation.nothingChecked')}</span>
                 {:else if t.run.conforms}
                   <span class="pill pill-ok"><Check size={11} /> {$i18nT('pages.shaclResults.passed')}</span>
                 {:else}
@@ -391,9 +409,14 @@
         {#if selected.partial}<PartialRunNote />{/if}
         {#if selectedLoading}
           <div class="placeholder"><Loader2 size={20} class="spin" /></div>
+        {:else if selectedReport && selectedVerdict === 'nothing_checked'}
+          <div class="report-unchecked"><CircleAlert size={20} /> <div><strong>{$i18nT('pages.validation.nothingChecked')}</strong><br><small>{$i18nT('pages.validation.nothingCheckedHint')}</small></div></div>
+          {#if selectedHasUncheckedProfiles}<div class="report-notes"><UncheckedProfilesNote report={selectedReport} /></div>{/if}
         {:else if selectedReport && selectedReport.conforms}
           <div class="report-ok"><Check size={20} /> <div><strong>{$i18nT('pages.shaclResults.dataConforms')}</strong><br><small>{$i18nT('pages.shaclResults.noIssuesForShapes')}</small></div></div>
+          {#if selectedHasUncheckedProfiles}<div class="report-notes"><UncheckedProfilesNote report={selectedReport} /></div>{/if}
         {:else if selectedReport && (selectedReport.results || []).length}
+          {#if selectedHasUncheckedProfiles}<div class="report-notes"><UncheckedProfilesNote report={selectedReport} /></div>{/if}
           <IssueResults results={selectedReport.results} datasetName={selected.name} datasetId={selectedDatasetId} {viewerEnabled} />
         {:else}
           <div class="placeholder"><Info /> <p>{$i18nT('pages.shaclResults.noReportPayload')}</p></div>
@@ -417,6 +440,7 @@
   .kpi-ok { background: #dcfce7; color: #15803d; }
   .kpi-fail { background: #fee2e2; color: #b91c1c; }
   .kpi-warn { background: #fef3c7; color: #b45309; }
+  .kpi-unchecked { background: #fef3c7; color: #92400e; }
   .kpi-muted { background: #f1f5f9; color: #64748b; }
   .kpi-value { font-size: 1.25rem; font-weight: 700; color: #1e293b; line-height: 1; }
   .kpi-label { font-size: 0.7rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 0.15rem; }
@@ -430,6 +454,14 @@
   .run-row.clickable { cursor: pointer; }
   .run-row:first-child { border-top: none; }
   .run-row:hover { background: #f8fafc; }
+  /* "Nothing was checked" is a long verdict for this narrow column: beside it
+     the name would be left a few characters wide. Such a row gives the name a
+     line of its own, with the verdict, the age and the run buttons under it,
+     which is what every row does on a phone. */
+  .run-row.stacked { display: flex; flex-wrap: wrap; row-gap: 0.35rem; }
+  .run-row.stacked .run-kind { flex: 1 1 100%; }
+  .run-row.stacked .run-status { flex: 0 1 auto; flex-wrap: wrap; }
+  .run-row.stacked .run-actions { margin-left: auto; }
   .run-actions { display: inline-flex; align-items: center; gap: 0.2rem; }
   .act { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line-soft); background: #fff; color: #475569; cursor: pointer; transition: background 0.12s, color 0.12s, border-color 0.12s; }
   .act:hover:not(:disabled) { background: #f1f5f9; color: #1e293b; }
@@ -453,6 +485,7 @@
   .pill { display: inline-flex; align-items: center; gap: 3px; font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
   .pill-ok { background: #dcfce7; color: #15803d; }
   .pill-fail { background: #fee2e2; color: #b91c1c; }
+  .pill-unchecked { background: #fef3c7; color: #92400e; }
   .counts { display: inline-flex; gap: 0.2rem; }
   .hc { font-size: 0.66rem; padding: 1px 5px; border-radius: 999px; font-weight: 700; }
   .hc-v { background: #fee2e2; color: #991b1b; }
@@ -466,6 +499,8 @@
   .report-actions { display: flex; gap: 0.3rem; }
 
   .report-ok { display: flex; align-items: center; gap: 0.6rem; padding: 0.9rem 1.1rem; background: linear-gradient(90deg, #ecfdf5, #ffffff); color: #065f46; border-bottom: 1px solid var(--line-soft); }
+  .report-unchecked { display: flex; align-items: center; gap: 0.6rem; padding: 0.9rem 1.1rem; background: linear-gradient(90deg, #fffbeb, #ffffff); color: #92400e; border-bottom: 1px solid var(--line-soft); }
+  .report-notes { padding: 0.25rem 1.1rem 0; }
   .placeholder { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 3rem 1.5rem; color: #64748b; text-align: center; }
   .placeholder h4 { margin: 0; color: #334155; }
   .placeholder p { margin: 0; max-width: 32rem; font-size: 0.88rem; color: #94a3b8; }
@@ -500,6 +535,7 @@
   :global(:is([data-theme="dark"], .dark)) .kpi-ok { background: rgba(16,185,129,0.18); color: #6ee7b7; }
   :global(:is([data-theme="dark"], .dark)) .kpi-fail { background: rgba(239,68,68,0.18); color: #fca5a5; }
   :global(:is([data-theme="dark"], .dark)) .kpi-warn { background: rgba(245,158,11,0.18); color: #fcd34d; }
+  :global(:is([data-theme="dark"], .dark)) .kpi-unchecked { background: rgba(245,158,11,0.18); color: #fcd34d; }
   :global(:is([data-theme="dark"], .dark)) .kpi-muted { background: rgba(255,255,255,0.06); color: var(--ink-500); }
   :global(:is([data-theme="dark"], .dark)) .kpi-value { color: var(--ink-900); }
   :global(:is([data-theme="dark"], .dark)) .kpi-label { color: var(--ink-500); }
@@ -514,10 +550,12 @@
   :global(:is([data-theme="dark"], .dark) .dicon) { color: var(--brand-700); }
   :global(:is([data-theme="dark"], .dark)) .pill-ok { background: rgba(16,185,129,0.18); color: #6ee7b7; }
   :global(:is([data-theme="dark"], .dark)) .pill-fail { background: rgba(239,68,68,0.18); color: #fca5a5; }
+  :global(:is([data-theme="dark"], .dark)) .pill-unchecked { background: rgba(245,158,11,0.18); color: #fcd34d; }
   :global(:is([data-theme="dark"], .dark)) .hc-v { background: rgba(239,68,68,0.18); color: #fca5a5; }
   :global(:is([data-theme="dark"], .dark)) .hc-w { background: rgba(245,158,11,0.18); color: #fcd34d; }
   :global(:is([data-theme="dark"], .dark)) .hc-i { background: rgba(59,130,246,0.2); color: #93c5fd; }
   :global(:is([data-theme="dark"], .dark)) .report-ok { background: linear-gradient(90deg, rgba(16,185,129,0.14), transparent); color: #6ee7b7; }
+  :global(:is([data-theme="dark"], .dark)) .report-unchecked { background: linear-gradient(90deg, rgba(245,158,11,0.14), transparent); color: #fcd34d; }
   :global(:is([data-theme="dark"], .dark)) .placeholder { color: var(--ink-500); }
   :global(:is([data-theme="dark"], .dark)) .kpi-cell:hover { background: rgba(255,255,255,0.04); }
   :global(:is([data-theme="dark"], .dark)) .kpi-cell.active { background: var(--bg-accent-soft); border-color: var(--brand-400); }

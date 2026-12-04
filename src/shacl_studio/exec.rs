@@ -321,6 +321,7 @@ pub fn execute_pipeline(
         outcome.warning_count,
         outcome.info_count,
         duration_ms,
+        outcome.report.nothing_checked(),
         &report_json,
         pipeline.retention,
     )?;
@@ -399,6 +400,7 @@ pub fn execute_pipeline_incremental(
         outcome.warning_count,
         outcome.info_count,
         duration_ms,
+        outcome.report.nothing_checked(),
         &report_json,
         pipeline.retention,
     )?;
@@ -766,6 +768,7 @@ pub fn execute_pipeline_dry(
         warning_count: outcome.warning_count,
         info_count: outcome.info_count,
         duration_ms,
+        nothing_checked: outcome.report.nothing_checked(),
         report: Some(outcome.report),
     })
 }

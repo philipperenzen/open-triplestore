@@ -26,8 +26,10 @@ const PIPE_COLS: &str = "id, name, description, owner_type, owner_id, visibility
     created_by, created_at, updated_at, targets, \
     inferred_target_kind, inferred_target_graph, results_target_kind, results_target_graph";
 
+// `nothing_checked` is appended LAST (see `read_run_summary`); NULL on rows
+// stored before runs recorded it.
 const RUN_COLS: &str = "id, pipeline_id, triggered_by, actor, ran_at, conforms, results_count, \
-    violation_count, warning_count, info_count, duration_ms";
+    violation_count, warning_count, info_count, duration_ms, nothing_checked";
 
 /// SHACL Studio persistence handle. Cheap to construct (`Pool` clone).
 pub struct ShaclStudioStore {
@@ -130,6 +132,7 @@ fn read_run_summary(row: &rusqlite::Row) -> rusqlite::Result<PipelineRun> {
         warning_count: row.get(8)?,
         info_count: row.get(9)?,
         duration_ms: row.get(10)?,
+        nothing_checked: row.get::<_, Option<i64>>(11)?.unwrap_or(0) != 0,
         report: None,
     })
 }
@@ -456,6 +459,7 @@ impl ShaclStudioStore {
         warning_count: i64,
         info_count: i64,
         duration_ms: i64,
+        nothing_checked: bool,
         report_json: &str,
         retention: i64,
     ) -> anyhow::Result<PipelineRun> {
@@ -463,9 +467,9 @@ impl ShaclStudioStore {
         let id = Uuid::new_v4().to_string();
         let now = chrono::Utc::now().to_rfc3339();
         conn.execute(
-            "INSERT INTO pipeline_runs (id, pipeline_id, triggered_by, actor, ran_at, conforms, results_count, violation_count, warning_count, info_count, duration_ms, report_json, created_at) \
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?5)",
-            params![id, pipeline_id, triggered_by, actor, now, conforms as i32, results_count, violation_count, warning_count, info_count, duration_ms, report_json],
+            "INSERT INTO pipeline_runs (id, pipeline_id, triggered_by, actor, ran_at, conforms, results_count, violation_count, warning_count, info_count, duration_ms, report_json, created_at, nothing_checked) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?5,?13)",
+            params![id, pipeline_id, triggered_by, actor, now, conforms as i32, results_count, violation_count, warning_count, info_count, duration_ms, report_json, nothing_checked as i32],
         )?;
         let keep = retention.clamp(1, 500);
         conn.execute(
@@ -486,6 +490,7 @@ impl ShaclStudioStore {
             warning_count,
             info_count,
             duration_ms,
+            nothing_checked,
             report: None,
         })
     }
@@ -535,8 +540,14 @@ impl ShaclStudioStore {
                 params![run_id],
                 |row| {
                     let mut run = read_run_summary(row)?;
-                    let report_json: String = row.get(11)?;
+                    let report_json: String = row.get(12)?;
                     run.report = serde_json::from_str(&report_json).ok();
+                    // A run stored before the row recorded it still says it
+                    // through the units of its report.
+                    run.nothing_checked |= run
+                        .report
+                        .as_ref()
+                        .is_some_and(|report| report.nothing_checked());
                     Ok(run)
                 },
             )

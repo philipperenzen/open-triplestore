@@ -85,6 +85,19 @@ export function validationVerdict(report: ValidationReport): ValidationVerdict {
 }
 
 /**
+ * Whether a run checked nothing, as the run itself says it. A run summary (a
+ * history row, a pipeline's latest run) carries `nothing_checked`, since it
+ * has no report to read; a run that comes with its report says it through
+ * the report's units. A run that says neither reads as it always did.
+ */
+export function runCheckedNothing(run: unknown): boolean {
+  if (!run || typeof run !== 'object') return false;
+  const r = run as Record<string, unknown>;
+  if (r.nothing_checked === true) return true;
+  return looksLikeReport(r.report) && validationVerdict(normalizeReport(r.report)) === 'nothing_checked';
+}
+
+/**
  * The requirement profiles of a report that checked nothing or were not run:
  * what a reader would otherwise take for a profile the data meets.
  */

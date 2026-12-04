@@ -1,6 +1,6 @@
 <script>
   // Readable summary of SHACL validation findings in a chat answer: whether the
-  // data conforms, counts per severity, the paths / shapes / focus nodes with
+  // data conforms (or nothing was checked), counts per severity, the paths / shapes / focus nodes with
   // the most results, and the worst few results with their messages. Findings
   // come from chatViz (a report queried as triples, a SELECT over results, or
   // the platform's JSON report) — the counts are of the rows returned, which
@@ -10,7 +10,8 @@
   import { shortenIRI } from '../../lib/rdf-utils.js';
   import { formatShaclPath } from '../../lib/validationReport';
   import { navigate } from '../../lib/router/index.js';
-  import { ShieldCheck, ShieldAlert } from 'lucide-svelte';
+  import { ShieldCheck, ShieldAlert, CircleAlert } from 'lucide-svelte';
+  import UncheckedProfilesNote from '../UncheckedProfilesNote.svelte';
 
   /** @type {import('../../lib/chatViz').ShaclFindings} */
   export let findings;
@@ -18,7 +19,13 @@
   export let truncated = false;
 
   $: summary = summarizeShacl(findings || { conforms: null, issues: [] });
-  $: ok = summary.conforms === true || (summary.conforms === null && summary.total === 0);
+  // No shape selected a node: the report conforms and is not a pass.
+  $: unchecked = findings?.nothingChecked === true;
+  $: ok = !unchecked && (summary.conforms === true || (summary.conforms === null && summary.total === 0));
+  // The note reads the units of a report; the findings carry only those.
+  $: unitsReport = findings?.units?.length
+    ? { conforms: summary.conforms === true, results_count: summary.total, results: [], units: findings.units }
+    : null;
 
   const isIri = (s) => /^(https?:\/\/|urn:)/i.test(String(s || ''));
   const short = (s) => (isIri(s) ? shortenIRI(s) : String(s || ''));
@@ -32,18 +39,22 @@
   }
 </script>
 
-<div class="shacl" class:ok data-testid="chat-shacl">
+<div class="shacl" class:ok class:unchecked data-testid="chat-shacl">
   <div class="verdict">
-    {#if ok}<ShieldCheck size={16} />{:else}<ShieldAlert size={16} />{/if}
+    {#if unchecked}<CircleAlert size={16} />{:else if ok}<ShieldCheck size={16} />{:else}<ShieldAlert size={16} />{/if}
     <strong>
-      {#if summary.conforms === true}{$t('components.chat.shacl.conforms')}
+      {#if unchecked}{$t('pages.validation.nothingChecked')}
+      {:else if summary.conforms === true}{$t('components.chat.shacl.conforms')}
       {:else if summary.conforms === false}{$t('components.chat.shacl.doesNotConform')}
       {:else}{$t('components.chat.shacl.results', { values: { count: summary.total } })}{/if}
     </strong>
-    {#if summary.conforms !== null && summary.total}
+    {#if unchecked}
+      <span class="sub">· {$t('pages.validation.nothingCheckedHint')}</span>
+    {:else if summary.conforms !== null && summary.total}
       <span class="sub">· {$t('components.chat.shacl.results', { values: { count: summary.total } })}{#if truncated}+{/if}</span>
     {/if}
   </div>
+  {#if unitsReport}<UncheckedProfilesNote report={unitsReport} />{/if}
 
   {#if summary.bySeverity.length}
     <ul class="sev-row">
@@ -96,8 +107,10 @@
     border: 1px solid #fecaca; background: #fff8f8;
   }
   .shacl.ok { border-color: #bbf7d0; background: #f0fdf4; }
-  .verdict { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: #b91c1c; }
+  .shacl.unchecked { border-color: #fde68a; background: #fffbeb; }
+  .verdict { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; font-size: 0.85rem; color: #b91c1c; }
   .shacl.ok .verdict { color: #15803d; }
+  .shacl.unchecked .verdict { color: #92400e; }
   .sub { font-size: 0.76rem; color: var(--ink-500); font-weight: 400; }
   .sev-row { list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.45rem 0 0; padding: 0; }
   .sev { font-size: 0.74rem; padding: 0.15rem 0.55rem; border-radius: 999px; border: 1px solid; }
@@ -125,7 +138,9 @@
   .note { margin: 0.4rem 0 0; font-size: 0.7rem; color: var(--ink-400); font-style: italic; }
   :global(:is([data-theme="dark"], .dark)) .shacl { background: rgba(220,38,38,0.1); border-color: rgba(220,38,38,0.35); }
   :global(:is([data-theme="dark"], .dark)) .shacl.ok { background: rgba(16,185,129,0.1); border-color: rgba(16,185,129,0.3); }
+  :global(:is([data-theme="dark"], .dark)) .shacl.unchecked { background: rgba(245,158,11,0.1); border-color: rgba(245,158,11,0.3); }
   :global(:is([data-theme="dark"], .dark)) .verdict { color: #fca5a5; }
   :global(:is([data-theme="dark"], .dark)) .shacl.ok .verdict { color: #6ee7b7; }
+  :global(:is([data-theme="dark"], .dark)) .shacl.unchecked .verdict { color: #fcd34d; }
   :global(:is([data-theme="dark"], .dark)) .link { color: #a5b4fc; }
 </style>

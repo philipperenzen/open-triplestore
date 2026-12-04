@@ -6,12 +6,13 @@
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
   import { listPipelines, runPipeline, listLatestPipelineRuns, listDatasets, listShapeGraphs } from '../lib/api.js';
-  import { Workflow, Play, Loader2, Clock, ShieldCheck, Zap, GitMerge, AlertTriangle, Check, X, Calendar } from 'lucide-svelte';
+  import { Workflow, Play, Loader2, Clock, ShieldCheck, Zap, GitMerge, AlertTriangle, Check, X, Calendar, CircleAlert } from 'lucide-svelte';
   import { Link, navigate } from '../lib/router/index.js';
   import { shortenIRI } from '../lib/rdf-utils.js';
   import ShaclStudioNav from '../components/ShaclStudioNav.svelte';
   import { isAuthenticated, authInitialized } from '../lib/stores.js';
-  import { toastError, toastSuccess } from '../lib/toast.ts';
+  import { toastError, toastSuccess, toastWarn } from '../lib/toast.ts';
+  import { runCheckedNothing } from '../lib/validationReport.js';
 
   let pipelines = [];
   let latest = {};
@@ -53,7 +54,9 @@
       const run = await runPipeline(p.id);
       latest = { ...latest, [p.id]: run };
       pipelines = pipelines.map((x) => x.id === p.id ? { ...x, last_run_at: run.ran_at, last_conforms: run.conforms } : x);
-      toastSuccess(run.conforms ? $t('pages.pipelinesList.validationPassed') : $t('pages.pipelinesList.violationsFound', { values: { count: run.violation_count } }));
+      // A run in which no shape selected a node conforms and is not a pass.
+      if (runCheckedNothing(run)) toastWarn($t('pages.validation.nothingCheckedHint'));
+      else toastSuccess(run.conforms ? $t('pages.pipelinesList.validationPassed') : $t('pages.pipelinesList.violationsFound', { values: { count: run.violation_count } }));
     } catch (e) {
       toastError(e.message);
     } finally {
@@ -160,7 +163,9 @@
             </div>
             {#if last}
               <div class="pipe-last">
-                {#if last.conforms}
+                {#if runCheckedNothing(last)}
+                  <span class="pill pill-unchecked" title={$t('pages.validation.nothingCheckedHint')}><CircleAlert size={11} /> {$t('pages.validation.nothingChecked')}</span>
+                {:else if last.conforms}
                   <span class="pill pill-ok"><Check size={11} /> {$t('pages.pipelinesList.passed')}</span>
                 {:else}
                   <span class="pill pill-fail"><X size={11} /> {$t('pages.pipelinesList.failedIssues', { values: { count: last.results_count } })}</span>
@@ -225,6 +230,7 @@
   .pill { display: inline-flex; align-items: center; gap: 3px; font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
   .pill-ok { background: #dcfce7; color: #15803d; }
   .pill-fail { background: #fee2e2; color: #b91c1c; }
+  .pill-unchecked { background: #fef3c7; color: #92400e; }
   .dim { color: #94a3b8; }
 
   /* Phone. The two header links are pinned to the card's top-right corner,
@@ -255,4 +261,5 @@
   :global(:is([data-theme="dark"], .dark)) .chip-vis { background: rgba(255,255,255,0.06); color: var(--ink-500); }
   :global(:is([data-theme="dark"], .dark)) .pill-ok { background: rgba(16,185,129,0.18); color: #6ee7b7; }
   :global(:is([data-theme="dark"], .dark)) .pill-fail { background: rgba(239,68,68,0.18); color: #fca5a5; }
+  :global(:is([data-theme="dark"], .dark)) .pill-unchecked { background: rgba(245,158,11,0.18); color: #fcd34d; }
 </style>
