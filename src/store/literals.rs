@@ -25,15 +25,11 @@ pub const RDF_JSON: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#JSON";
 /// Why `lexical` is not in the lexical space of `rdf:JSON`: not exactly one
 /// JSON value (RFC 8259 §2, whitespace around it allowed). `None` when it is.
 pub fn json_lexical_error(lexical: &str) -> Option<String> {
-    let mut parser = SliceJsonParser::new(lexical.as_bytes());
     let mut values = 0usize;
     let mut depth = 0usize;
-    loop {
-        match parser.parse_next() {
+    for event in SliceJsonParser::new(lexical.as_bytes()) {
+        match event {
             Err(e) => return Some(e.to_string()),
-            Ok(JsonEvent::Eof) => {
-                return (values != 1).then(|| "no JSON value".to_string());
-            }
             Ok(JsonEvent::StartArray | JsonEvent::StartObject) => {
                 if depth == 0 {
                     values += 1;
@@ -54,6 +50,7 @@ pub fn json_lexical_error(lexical: &str) -> Option<String> {
             }
         }
     }
+    (values != 1).then(|| "no JSON value".to_string())
 }
 
 /// Why `literal` is ill-typed, for the datatypes the store checks.
