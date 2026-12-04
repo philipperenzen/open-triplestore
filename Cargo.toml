@@ -233,7 +233,7 @@ lru = "0.19"
 # aws-lc-sys is a C build through the `cc` crate (no CMake on Linux or macOS).
 # It is a library here, not a TLS provider: rustls stays on ring (see
 # reqwest above). Windows targets get prebuilt NASM objects (below).
-jsonwebtoken = { version = "11", features = ["aws_lc_rs"] }
+jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 # ES256 keypair generation for the OIDC provider (also rustls's crypto backend
 # in this tree; no longer jsonwebtoken's, which moved off ring in v10).
 ring = "0.17"
