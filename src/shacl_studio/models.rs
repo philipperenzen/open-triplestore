@@ -310,6 +310,12 @@ pub struct PipelineRun {
     pub warning_count: i64,
     pub info_count: i64,
     pub duration_ms: i64,
+    /// The run checked nothing: no shape of its shape graphs selected a node
+    /// (a requirement profile composed without its base, shapes whose target
+    /// classes the data does not use). `conforms` is true then and is not a
+    /// pass. Omitted when false, and on runs stored before runs recorded it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nothing_checked: bool,
     /// Full `ValidationReport`; `None` in list summaries.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<crate::shacl::report::ValidationReport>,

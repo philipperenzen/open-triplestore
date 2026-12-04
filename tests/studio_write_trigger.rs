@@ -198,6 +198,76 @@ async fn a_write_runs_the_pipeline_and_a_later_one_only_over_what_it_touched() {
     );
 }
 
+/// A report that checked nothing is not merged into: the merged report of an
+/// incremental run carries no units and would read as a pass. Every write
+/// after such a run is validated in full, until a run checks something.
+#[tokio::test]
+async fn a_run_that_checked_nothing_is_followed_by_a_full_run() {
+    let (state, p) = setup();
+    assert_eq!(tick(&state), Tick::default());
+    let latest = |state: &AppState| {
+        studio(state)
+            .list_pipeline_runs(&p.id, 1)
+            .unwrap()
+            .pop()
+            .expect("a run")
+    };
+    let full = Tick {
+        incremental: 0,
+        full: 1,
+    };
+
+    // No person yet: the shapes select no node.
+    state
+        .store
+        .load_str(
+            "<http://e/gate> a <http://e/Door> .",
+            RdfFormat::Turtle,
+            Some(DATA),
+        )
+        .unwrap();
+    assert_eq!(tick(&state), full);
+    assert!(latest(&state).conforms);
+    assert!(latest(&state).nothing_checked);
+
+    // A small write that would otherwise be merged into that report.
+    state
+        .store
+        .update(&format!(
+            "INSERT DATA {{ GRAPH <{DATA}> {{ <http://e/hatch> a <http://e/Door> }} }}"
+        ))
+        .unwrap();
+    assert_eq!(tick(&state), full);
+    assert!(latest(&state).nothing_checked, "still no person");
+
+    // A person arrives: the full run checks her, and says so.
+    state
+        .store
+        .update(&format!(
+            "INSERT DATA {{ GRAPH <{DATA}> {{ <http://e/alice> a <http://e/Person> ; <http://e/name> \"Alice\" }} }}"
+        ))
+        .unwrap();
+    assert_eq!(tick(&state), full);
+    assert!(latest(&state).conforms);
+    assert!(!latest(&state).nothing_checked);
+
+    // From a report that checked something, the next write is merged again.
+    state
+        .store
+        .update(&format!(
+            "INSERT DATA {{ GRAPH <{DATA}> {{ <http://e/bob> a <http://e/Person> }} }}"
+        ))
+        .unwrap();
+    assert_eq!(
+        tick(&state),
+        Tick {
+            incremental: 1,
+            full: 0
+        }
+    );
+    assert!(!latest(&state).conforms);
+}
+
 #[tokio::test]
 async fn nothing_runs_while_change_capture_is_off() {
     let (state, _token) = admin_state_with_store(

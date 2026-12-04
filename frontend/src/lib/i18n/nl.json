@@ -2680,6 +2680,7 @@
       "showOnlyFailing": "Alleen mislukte uitvoeringen tonen",
       "showWithViolations": "Uitvoeringen met overtredingen tonen",
       "totalViolations": "Totaal aantal overtredingen",
+      "showNothingChecked": "Uitvoeringen tonen waarbij niets is gecontroleerd",
       "showNeverRan": "Items tonen die nooit zijn uitgevoerd",
       "recentRuns": "Recente uitvoeringen",
       "item": "item",

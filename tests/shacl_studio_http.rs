@@ -272,6 +272,141 @@ async fn pipeline_run_reports_what_the_data_warrants() {
     assert!(items(&v).len() >= 2, "two runs recorded: {txt}");
 }
 
+/// A run in which no shape selected a node conforms and is not a pass: the
+/// run says `nothing_checked`, in the answer to the run, in the run summaries
+/// (which carry no report to read it from) and on a test run. A run that
+/// checked something does not carry the key.
+#[tokio::test]
+async fn a_pipeline_run_that_checked_nothing_says_so() {
+    // A requirement profile restates a node shape of its base and names no
+    // target: composed without the base it selects no node.
+    const PROFILE: &str = r#"
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix ex: <http://example.org/> .
+<http://example.org/profiles/inspection> a owl:Ontology ;
+    owl:imports <http://example.org/shapes> .
+ex:BridgeShape a sh:NodeShape ;
+    sh:property [ sh:path ex:name ; sh:minCount 1 ] .
+"#;
+    const BASE: &str = r#"
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example.org/> .
+ex:BridgeShape a sh:NodeShape ;
+    sh:targetClass ex:Bridge ;
+    sh:property [ sh:path ex:name ; sh:minCount 1 ] .
+"#;
+    let (state, token) = admin_state();
+    load(
+        &state,
+        "<http://example.org/b1> a <http://example.org/Bridge> .",
+    );
+    let app = test_app(state.clone());
+
+    let mut pipelines = Vec::new();
+    for (name, turtle) in [("inspection profile", PROFILE), ("bridge shapes", BASE)] {
+        let (st, v, txt) = json_req(
+            &app,
+            Method::POST,
+            "/api/shacl/shape-graphs",
+            &token,
+            json!({ "name": name, "visibility": "private", "turtle": turtle }),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED, "create shape graph: {txt}");
+        let (st, v, txt) = json_req(
+            &app,
+            Method::POST,
+            "/api/shacl/pipelines",
+            &token,
+            json!({
+                "name": name,
+                "targets": [{ "kind": "graph", "id": DATA_GRAPH }],
+                "shape_graph_ids": [v["id"]],
+            }),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED, "create pipeline: {txt}");
+        pipelines.push(v["id"].as_str().expect("pipeline id").to_string());
+    }
+    let (profile_only, base_only) = (&pipelines[0], &pipelines[1]);
+
+    // The profile alone: a test run and a stored run both say it.
+    for uri in [
+        format!("/api/shacl/pipelines/{profile_only}/run?test=true"),
+        format!("/api/shacl/pipelines/{profile_only}/run"),
+    ] {
+        let (st, run, txt) = json_req(&app, Method::POST, &uri, &token, Value::Null).await;
+        assert_eq!(st, StatusCode::OK, "{uri}: {txt}");
+        assert_eq!(run["conforms"], true, "no result was reported: {txt}");
+        assert_eq!(run["results_count"], 0, "{txt}");
+        assert_eq!(run["nothing_checked"], true, "{uri}: {txt}");
+        assert_eq!(
+            run["report"]["units"][0]["outcome"], "nothing_checked",
+            "{uri}: {txt}"
+        );
+    }
+    // The base alone checks the bridge, which has no name.
+    let (st, run, txt) = json_req(
+        &app,
+        Method::POST,
+        &format!("/api/shacl/pipelines/{base_only}/run"),
+        &token,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(run["conforms"], false, "{txt}");
+    assert!(run.get("nothing_checked").is_none(), "{txt}");
+
+    // The summaries carry counts only, so the row itself says it.
+    let (st, v, txt) = json_req(
+        &app,
+        Method::GET,
+        &format!("/api/shacl/pipelines/{profile_only}/runs"),
+        &token,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    let history = items(&v);
+    assert_eq!(history.len(), 1, "the test run was not stored: {txt}");
+    assert_eq!(history[0]["nothing_checked"], true, "{txt}");
+    assert!(history[0].get("report").is_none(), "{txt}");
+    let run_id = history[0]["id"].as_str().expect("run id");
+
+    let (st, v, txt) = json_req(
+        &app,
+        Method::GET,
+        &format!("/api/shacl/pipelines/{profile_only}/runs/{run_id}"),
+        &token,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(v["nothing_checked"], true, "{txt}");
+
+    let (st, v, txt) = json_req(
+        &app,
+        Method::POST,
+        "/api/shacl/pipelines/latest",
+        &token,
+        json!({ "pipeline_ids": [profile_only, base_only] }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    let latest = items(&v);
+    assert_eq!(latest.len(), 2, "{txt}");
+    for run in &latest {
+        let unchecked = run["pipeline_id"] == json!(profile_only);
+        assert_eq!(
+            run.get("nothing_checked").and_then(Value::as_bool),
+            unchecked.then_some(true),
+            "{txt}"
+        );
+    }
+}
+
 // ─── Bindings ────────────────────────────────────────────────────────────────
 
 #[tokio::test]

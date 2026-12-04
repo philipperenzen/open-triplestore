@@ -3,9 +3,10 @@
   // runs and their reports live on the Results page (/shacl/results).
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
-  import { listShapeGraphs, listPipelines, listDatasets } from '../lib/api.js';
+  import { listShapeGraphs, listPipelines, listDatasets, listLatestPipelineRuns } from '../lib/api.js';
+  import { runCheckedNothing } from '../lib/validationReport.js';
   import { loadPrefixCcPrefixes } from '../lib/rdf-utils.js';
-  import { FileCode, Workflow, Database, ShieldCheck, Plus, ArrowRight, AlertTriangle } from 'lucide-svelte';
+  import { FileCode, Workflow, Database, ShieldCheck, Plus, ArrowRight, AlertTriangle, CircleAlert } from 'lucide-svelte';
   import { Link, navigate } from '../lib/router/index.js';
   import ShaclStudioNav from '../components/ShaclStudioNav.svelte';
   import { isAuthenticated, authInitialized } from '../lib/stores.js';
@@ -13,6 +14,9 @@
   let sets = [];
   let pipelines = [];
   let datasets = [];
+  // pipeline_id → its latest run summary. A pipeline's `last_conforms` is
+  // true for a run that checked nothing; the run summary tells the two apart.
+  let latestRuns = {};
   let loading = true;
 
   let _guardChecked = false;
@@ -32,6 +36,11 @@
         listPipelines().catch(() => []),
         listDatasets().catch(() => []),
       ]);
+      const ran = pipelines.filter((p) => p.last_run_at).map((p) => p.id);
+      if (ran.length) {
+        const runs = await listLatestPipelineRuns(ran).catch(() => []);
+        latestRuns = Object.fromEntries((runs || []).map((r) => [r.pipeline_id, r]));
+      }
     } finally {
       loading = false;
     }
@@ -115,7 +124,9 @@
             <li class="recent-row">
               <Link to={`/shacl/pipelines/${p.id}`} class="recent-link">
                 <span class="recent-name">{p.name}</span>
-                {#if p.last_conforms === false}
+                {#if runCheckedNothing(latestRuns[p.id])}
+                  <span class="pill pill-unchecked" title={$t('pages.validation.nothingCheckedHint')}><CircleAlert size={11} /> {$t('pages.validation.nothingChecked')}</span>
+                {:else if p.last_conforms === false}
                   <span class="pill pill-fail">{$t('pages.shaclStudio.pillFailed')}</span>
                 {:else if p.last_conforms === true}
                   <span class="pill pill-ok">{$t('pages.shaclStudio.pillPassed')}</span>
@@ -175,6 +186,7 @@
   .pill { display: inline-flex; align-items: center; gap: 3px; font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; font-weight: 600; }
   .pill-ok { background: #dcfce7; color: #15803d; }
   .pill-fail { background: #fee2e2; color: #b91c1c; }
+  .pill-unchecked { background: #fef3c7; color: #92400e; }
   .steps { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.86rem; color: #475569; line-height: 1.45; }
   .steps li { padding-left: 0.2rem; }
   :global(.studio-page .step-link) { display: inline-flex; align-items: center; gap: 0.2rem; color: #0e7490; text-decoration: none; margin-left: 0.4rem; font-weight: 600; }
@@ -207,6 +219,7 @@
   :global(:is([data-theme="dark"], .dark) .studio-page .recent-link:hover) { background: rgba(255,255,255,0.04); }
   :global(:is([data-theme="dark"], .dark)) .pill-ok { background: rgba(16,185,129,0.18); color: #6ee7b7; }
   :global(:is([data-theme="dark"], .dark)) .pill-fail { background: rgba(239,68,68,0.18); color: #fca5a5; }
+  :global(:is([data-theme="dark"], .dark)) .pill-unchecked { background: rgba(245,158,11,0.18); color: #fcd34d; }
   :global(:is([data-theme="dark"], .dark) .studio-page .step-link) { color: var(--brand-700); }
   :global(:is([data-theme="dark"], .dark)) code { background: rgba(255,255,255,0.06); color: var(--ink-800); }
   /* Low-contrast body text on dark — Quick start steps, lede, empty/dim states. */
