@@ -42,6 +42,22 @@ export async function parseTurtle(turtle: string): Promise<{ store: Store; prefi
 }
 
 /**
+ * The statements of `store` as one graph, without those of the named graphs
+ * in `exclude`. For data loaded with its graphs kept apart (TriG) where some
+ * of them must not be read with the rest: a requirement profile restates the
+ * shapes of its base by the same IRI.
+ */
+export function mergedWithout(store: Store, exclude: string[]): Store {
+  const skip = new Set(exclude);
+  const out = new Store();
+  for (const q of store.getQuads(null, null, null, null)) {
+    if (q.graph.termType === 'NamedNode' && skip.has(q.graph.value)) continue;
+    out.addQuad(q.subject, q.predicate, q.object);
+  }
+  return out;
+}
+
+/**
  * @param graphs  named graph IRIs to merge
  * @param sparqlUrl  e.g. '/api/sparql'
  */

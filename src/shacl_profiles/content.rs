@@ -82,6 +82,9 @@ pub(crate) struct ProfileShape {
     /// The classes its targets name. Empty: no target that names a class.
     pub targets: Vec<ClassTarget>,
     pub properties: Vec<ProfileProperty>,
+    /// The paths the base shape lists and the profile does not ask for, each
+    /// with the base's side and no cardinality of the profile's.
+    pub unasked: Vec<ProfileProperty>,
 }
 
 /// A profile read against its base.
@@ -180,15 +183,32 @@ pub(crate) fn resolve(store: &TripleStore, profile: &str, bases: &[String]) -> R
             };
             merge(&mut asked, key, raw);
         }
-        asked.sort_by(|(ka, a), (kb, b)| {
-            let by_order = match (a.order, b.order) {
-                (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal),
-                (Some(_), None) => std::cmp::Ordering::Less,
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (None, None) => std::cmp::Ordering::Equal,
-            };
-            by_order.then_with(|| ka.cmp(kb))
-        });
+        asked.sort_by(in_order);
+
+        // What the base lists and the profile leaves alone.
+        let mut left: Vec<(String, Raw)> = base_properties
+            .iter()
+            .filter(|(k, _)| !asked.iter().any(|(a, _)| a == k))
+            .cloned()
+            .collect();
+        left.sort_by(in_order);
+        let unasked = left
+            .into_iter()
+            .filter_map(|(_, raw)| {
+                Some(ProfileProperty {
+                    path: raw.path?,
+                    names: raw.names,
+                    min: None,
+                    max: None,
+                    base: Some(BaseProperty {
+                        min: raw.min,
+                        max: raw.max,
+                        datatype: raw.datatype,
+                        node_kind: raw.node_kind,
+                    }),
+                })
+            })
+            .collect();
 
         if !in_base && !own_target {
             out.findings.push(Finding {
@@ -291,9 +311,23 @@ pub(crate) fn resolve(store: &TripleStore, profile: &str, bases: &[String]) -> R
             names,
             targets: targets.classes,
             properties,
+            unasked,
         });
     }
     out
+}
+
+/// Property shapes in the order their graphs give them (`sh:order`), then by
+/// path.
+fn in_order(a: &(String, Raw), b: &(String, Raw)) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let by_order = match (a.1.order, b.1.order) {
+        (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    };
+    by_order.then_with(|| a.0.cmp(&b.0))
 }
 
 /// A property shape as its graphs state it.
@@ -674,6 +708,14 @@ pub struct PropertyEntry {
     pub aligned: Vec<AlignedTerm>,
 }
 
+/// A path the base shape lists and the profile does not ask for.
+#[derive(Debug, Clone, Serialize)]
+pub struct UnaskedEntry {
+    pub path: String,
+    pub label: Option<String>,
+    pub base: BaseProperty,
+}
+
 /// One shape of a profile, for one class its target names.
 #[derive(Debug, Clone, Serialize)]
 pub struct ClassEntry {
@@ -688,6 +730,10 @@ pub struct ClassEntry {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub aligned: Vec<AlignedTerm>,
     pub properties: Vec<PropertyEntry>,
+    /// The rest of the base shape: the paths it lists that the profile does
+    /// not ask for. Only when asked for (`unasked=true`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unasked: Option<Vec<UnaskedEntry>>,
 }
 
 /// How a resolved profile is shown.
@@ -731,10 +777,27 @@ impl View<'_> {
 
 /// The class entries of a resolved profile: one per shape and class its
 /// target names, and one with `class: null` for a shape whose target names
-/// none.
-pub(crate) fn class_entries(resolved: &Resolved, view: &View<'_>) -> Vec<ClassEntry> {
+/// none. `unasked` adds the paths of the base shape the profile leaves alone.
+pub(crate) fn class_entries(
+    resolved: &Resolved,
+    view: &View<'_>,
+    unasked: bool,
+) -> Vec<ClassEntry> {
     let mut out = Vec::new();
     for shape in &resolved.shapes {
+        let rest: Option<Vec<UnaskedEntry>> = unasked.then(|| {
+            shape
+                .unasked
+                .iter()
+                .filter_map(|p| {
+                    Some(UnaskedEntry {
+                        path: path_key(&p.path),
+                        label: view.property_label(p),
+                        base: p.base.clone()?,
+                    })
+                })
+                .collect()
+        });
         let properties: Vec<PropertyEntry> = shape
             .properties
             .iter()
@@ -757,6 +820,7 @@ pub(crate) fn class_entries(resolved: &Resolved, view: &View<'_>) -> Vec<ClassEn
                 class_predicate: None,
                 aligned: Vec::new(),
                 properties,
+                unasked: rest,
             });
             continue;
         }
@@ -768,6 +832,7 @@ pub(crate) fn class_entries(resolved: &Resolved, view: &View<'_>) -> Vec<ClassEn
                 class_predicate: target.predicate.clone(),
                 aligned: view.aligned_classes(&target.class),
                 properties: properties.clone(),
+                unasked: rest.clone(),
             });
         }
     }
@@ -952,6 +1017,7 @@ mod tests {
                     lang,
                     alignment: None,
                 },
+                false,
             )
         };
         let en = entries("en");
@@ -964,6 +1030,49 @@ mod tests {
         assert_eq!(nl[0].properties[0].label.as_deref(), Some("naam"));
         // No Dutch name: the English one stands in.
         assert_eq!(nl[0].properties[1].label.as_deref(), Some("Owner"));
+    }
+
+    #[test]
+    fn the_rest_of_the_base_shape_is_listed_when_asked_for() {
+        let s = store(&[
+            (BASE, BASE_TTL),
+            (
+                PROFILE,
+                "shape:Bridge a sh:NodeShape ;\n\
+                   sh:property [ sh:path ex:name ; sh:minCount 1 ] ,\n\
+                               [ sh:path ex:inspected ; sh:minCount 0 ] .\n",
+            ),
+        ]);
+        let r = resolve(&s, PROFILE, &[BASE.to_string()]);
+        let graphs = vec![PROFILE.to_string(), BASE.to_string()];
+        let entries = |unasked: bool| {
+            class_entries(
+                &r,
+                &View {
+                    store: &s,
+                    label_graphs: &graphs,
+                    lang: "en",
+                    alignment: None,
+                },
+                unasked,
+            )
+        };
+        // Not asked for: the key is not there at all.
+        assert!(entries(false)[0].unasked.is_none());
+
+        let with = entries(true);
+        let rest = with[0].unasked.as_ref().expect("asked for");
+        // The base lists name and owner; the profile asks for name (and for a
+        // path the base does not list, which is no part of the base's rest).
+        assert_eq!(rest.len(), 1, "{rest:?}");
+        assert_eq!(rest[0].path, OWNER);
+        assert_eq!(rest[0].label.as_deref(), Some("Owner"));
+        assert_eq!(
+            rest[0].base.node_kind.as_deref(),
+            Some("http://www.w3.org/ns/shacl#IRI")
+        );
+        // What the profile asks for is unchanged by it.
+        assert_eq!(with[0].properties.len(), 2);
     }
 
     #[test]

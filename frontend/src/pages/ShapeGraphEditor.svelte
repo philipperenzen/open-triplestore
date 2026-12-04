@@ -5,7 +5,7 @@
   import { t as i18nT } from 'svelte-i18n';
   import { getShapeGraph, updateShapeGraph, listShapeGraphRevisions, getShapeGraphRevision, restoreShapeGraphRevision,
     validateShapeGraph, stageShapeGraph, publishShapeGraph, deprecateShapeGraph, listBindingsForShapeGraph,
-    getShapeGraphTurtle, listDatasets } from '../lib/api.js';
+    getShapeGraphTurtle, listDatasets, listShaclProfiles } from '../lib/api.js';
   import { shortenIRI, loadPrefixCcPrefixes, prefixesVersion } from '../lib/rdf-utils.js';
   import { formatShaclPath } from '../lib/validationReport.js';
   import { formatBytes } from '../lib/format.ts';
@@ -82,11 +82,36 @@
       editDescription = set.description || '';
       editVisibility = set.visibility;
       try { const imp = await listBindingsForShapeGraph(id); impact = imp?.targets || []; } catch { impact = []; }
+      // Before the editor mounts, so a profile never opens in the builder first.
+      await loadProfile();
     } catch (e) {
       error = e.message;
     } finally {
       loading = false;
     }
+  }
+
+  // Whether the open graph is a requirement profile, and how it reads against
+  // its base. A profile is one within a scope: the datasets this shape graph
+  // is applied to, and the dataset a link here names (`?dataset=`). The first
+  // of them that lists the graph as a profile settles it.
+  let profileEntry = null;
+  async function loadProfile() {
+    const graph = set?.graph_iri;
+    if (!graph) { profileEntry = null; return; }
+    const linked = new URLSearchParams(window.location.search).get('dataset');
+    const scopes = [...new Set([linked, ...impact.map((iri) => parseTarget(iri, []).datasetId)].filter(Boolean))].slice(0, 5);
+    let found = null;
+    for (const dataset of scopes) {
+      try {
+        const res = await listShaclProfiles({ dataset });
+        found = (res?.profiles || []).find((p) => p.graph_iri === graph && !p.withheld) || null;
+      } catch {
+        // A dataset the reader may not see: the next one may answer.
+      }
+      if (found) break;
+    }
+    profileEntry = found;
   }
 
   async function saveMeta() {
@@ -352,7 +377,8 @@
 
     <div class="card editor-host">
       {#key editorReloadToken}
-        <ShapesEditor shapeGraphId={id} usageTargets={impactChips} height="calc(100vh - 360px)" />
+        <ShapesEditor shapeGraphId={id} usageTargets={impactChips} height="calc(100vh - 360px)"
+          profile={profileEntry} on:saved={loadProfile} />
       {/key}
     </div>
 

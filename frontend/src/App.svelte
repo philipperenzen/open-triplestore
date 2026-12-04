@@ -88,6 +88,7 @@
   const lazyDatasetShex      = () => import('./pages/DatasetShex.svelte');
   const lazyDatasetPatch     = () => import('./pages/DatasetPatch.svelte');
   const lazyDatasetVersionDiff = () => import('./pages/DatasetVersionDiff.svelte');
+  const lazyProfileMatrix   = () => import('./pages/ProfileMatrix.svelte');
   const lazyReasoning        = () => import('./pages/Reasoning.svelte');
   const lazyShexValidation   = () => import('./pages/ShexValidation.svelte');
 
@@ -767,6 +768,9 @@
         <Route path="/datasets/:id/versions/diff" let:params>
           <LazyPage loader={lazyDatasetVersionDiff} id={params.id} />
         </Route>
+        <Route path="/datasets/:id/profiles" let:params>
+          <LazyPage loader={lazyProfileMatrix} id={params.id} scope="dataset" />
+        </Route>
         <Route path="/reasoning">
           <LazyPage loader={lazyReasoning} />
         </Route>
@@ -825,6 +829,9 @@
         </Route>
         <Route path="/models/:id/diff" let:params>
           <LazyPage loader={lazyModelDiff} id={params.id} />
+        </Route>
+        <Route path="/models/:id/profiles" let:params>
+          <LazyPage loader={lazyProfileMatrix} id={params.id} scope="model" />
         </Route>
         <Route path="/models/:id" let:params>
           <LazyPage loader={lazyModelDetail} id={params.id} />

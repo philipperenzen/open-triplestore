@@ -781,7 +781,7 @@ mod tests {
         jsonwebtoken::encode(
             &jsonwebtoken::Header::default(),
             &claims,
-            &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes()),
+            &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes()).unwrap(),
         )
         .unwrap()
     }
@@ -792,7 +792,7 @@ mod tests {
         jsonwebtoken::encode(
             &jsonwebtoken::Header::default(),
             &serde_json::json!({ "iss": iss, "sub": "someone", "exp": exp }),
-            &jsonwebtoken::EncodingKey::from_secret(b"a key this instance never saw"),
+            &jsonwebtoken::EncodingKey::from_secret(b"a key this instance never saw").unwrap(),
         )
         .unwrap()
     }

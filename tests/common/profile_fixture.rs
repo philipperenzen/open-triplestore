@@ -1,5 +1,6 @@
 //! The fixture of the requirement-profile route tests
 //! (`tests/shacl_profiles_http.rs`, `tests/shacl_profile_completeness_http.rs`,
+//! `tests/shacl_profile_instance_http.rs`,
 //! `tests/shacl_profile_graph_listing_http.rs`,
 //! `tests/model_version_named_graphs_http.rs`): a base shapes graph, two
 //! profiles on it, and bridges and sensors with gaps.

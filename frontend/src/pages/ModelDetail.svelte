@@ -8,7 +8,7 @@
   import {
     ArrowLeft, Plus, Upload, GitCompare, CheckCircle, Trash2, Loader2,
     Download, Copy, CheckCheck, Lock, Globe, Pencil, X, Save, BookOpen,
-    ChevronDown, ChevronUp, PlayCircle, Users, Building2, User, Maximize2,
+    ChevronDown, ChevronUp, PlayCircle, Users, Building2, User, Maximize2, Table2,
   } from 'lucide-svelte';
   import {
     getDataModel, listDataModelVersions, deleteDataModelVersion, stageDataModelVersion,
@@ -17,6 +17,7 @@
     getOrganisation, listOrgMembers, listPublicUsers, getDataModelCollaborators,
     subgraphActionDataModel,
     getDataModelDependents,
+    listShaclProfiles,
   } from '../lib/api.js';
   import { isAdmin, user } from '../lib/stores.js';
   import { copyToClipboard } from '../lib/clipboard.js';
@@ -33,6 +34,31 @@
   let browserVersion = null;
   function toggleBrowser(ver) {
     browserVersion = browserVersion === ver ? null : ver;
+    if (browserVersion) loadBrowserProfiles(browserVersion);
+  }
+
+  // Requirement profiles of the version in the inline browser. Its profile
+  // graphs restate shapes of their base, so such a version is loaded with its
+  // graphs kept apart and the profiles stay out of the model view (see the
+  // model viewer page). A version without profiles loads as it always did.
+  let browserProfiles = [];
+  const profileGraphsOf = (ver) => (ver.sub_graph_profiles || []).map((p) => p.graph_iri);
+  const loadsApart = (ver) => {
+    const graphs = profileGraphsOf(ver);
+    return graphs.length > 0 && (ver.sub_graphs || []).some((g) => !graphs.includes(g));
+  };
+  const profileBaseOf = (ver, graph) =>
+    (ver.sub_graph_profiles || []).find((p) => p.graph_iri === graph) || null;
+  async function loadBrowserProfiles(version) {
+    browserProfiles = [];
+    const ver = versions.find((v) => v.version === version);
+    if (!ver || !profileGraphsOf(ver).length) return;
+    try {
+      const res = await listShaclProfiles({ model: id, version });
+      if (browserVersion === version) browserProfiles = res?.profiles || [];
+    } catch {
+      browserProfiles = [];
+    }
   }
 
   export let id;
@@ -559,6 +585,15 @@
                   >
                     <Maximize2 size={13} /> {$t('pages.modelDetail.openViewer')}
                   </button>
+                  {#if ver.sub_graph_profiles?.length}
+                    <button
+                      class="ver-btn"
+                      on:click={() => navigate(`/models/${id}/profiles?version=${encodeURIComponent(ver.version)}`)}
+                      title={$t('pages.modelDetail.openProfileMatrixTitle')}
+                    >
+                      <Table2 size={13} /> {$t('pages.modelDetail.openProfileMatrix')}
+                    </button>
+                  {/if}
 
                   <span class="ver-sep"></span>
 
@@ -703,6 +738,12 @@
                     {@const busy = subgraphLoading === `${ver.version}::${sg}`}
                     <div class="subgraph-row">
                       <code class="subgraph-name" title={sg}>{shortGraph(sg)}</code>
+                      {#if profileBaseOf(ver, sg)}
+                        <span class="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-violet-100 text-violet-700"
+                          title={$t('pages.modelDetail.profileOfTitle', { values: { base: profileBaseOf(ver, sg).profile_of.map(shortGraph).join(', ') } })}>
+                          {$t('pages.modelDetail.profileBadge')}
+                        </span>
+                      {/if}
                       <span class="text-[10px] px-1.5 py-0.5 rounded-full font-medium {statusBadge(sgStatus)}">{$t(`pages.modelDetail.status.${sgStatus}`)}</span>
                       {#if isPublisher}
                         <span class="flex-1"></span>
@@ -732,7 +773,11 @@
                     subGraphs={ver.sub_graphs || []}
                     title={model.title}
                     versionLabel={ver.version}
-                    rawDataUrl={getDataModelVersionDataUrl(id, ver.version, 'turtle', 'all')}
+                    rawDataUrl={loadsApart(ver)
+                      ? getDataModelVersionDataUrl(id, ver.version, 'trig', 'all', 'named')
+                      : getDataModelVersionDataUrl(id, ver.version, 'turtle', 'all')}
+                    modelExcludesGraphs={loadsApart(ver) ? profileGraphsOf(ver) : []}
+                    profiles={browserProfiles}
                   />
                 </div>
               {/if}

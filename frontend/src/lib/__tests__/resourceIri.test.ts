@@ -20,6 +20,8 @@ import { location } from '../locationStore';
 const api = vi.hoisted(() => ({
   browseResource: vi.fn(),
   browseResourceContext: vi.fn(),
+  // The card asks each dataset that holds the resource about its profiles.
+  getInstanceProfiles: vi.fn(),
 }));
 vi.mock('../api.js', () => api);
 
@@ -56,6 +58,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.browseResource.mockResolvedValue(RESOURCE);
   api.browseResourceContext.mockResolvedValue({});
+  api.getInstanceProfiles.mockResolvedValue({ profiles: [] });
   clipboard.copyOrWarn.mockResolvedValue(true);
   clipboard.copyToClipboard.mockResolvedValue(true);
 });

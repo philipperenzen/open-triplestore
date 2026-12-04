@@ -39,6 +39,7 @@
     listPublicUsers,
     listOrganisations,
     getDatasetEffectiveShapes,
+    listShaclProfiles,
     listBindingsForTarget,
     getLatestValidationRun,
     getValidationHistory,
@@ -47,6 +48,8 @@
   } from '../lib/api.js';
   import { unwrapValidationRun, validationErrorMessage, formatShaclPath, validationVerdict } from '../lib/validationReport.js';
   import UncheckedProfilesNote from '../components/UncheckedProfilesNote.svelte';
+  import EffectiveShapes from '../components/profiles/EffectiveShapes.svelte';
+  import ProfileCompleteness from '../components/profiles/ProfileCompleteness.svelte';
   import { toastSuccess } from '../lib/toast.ts';
   import { compactNumber } from '../lib/format.ts';
   import { RESOURCE_ROLES, RESOURCE_ROLE_RANK } from '../lib/permissions.js';
@@ -62,7 +65,7 @@
   // eagerly-imported page would otherwise drag it into.
   import RdfTerm from '../components/RdfTerm.svelte';
   import ContextMenu from '../components/ContextMenu.svelte';
-  import { Plus, Trash2, Check, CircleAlert, X as XIcon, Loader2, ShieldCheck, LayoutGrid, Terminal, Network, Bookmark, Boxes, MapPin, Rows3, Activity, Copy, CheckCheck, Edit2, Power, Upload, Link as LinkIcon, Globe, Lock, Database, Info, Tag, ChevronLeft, ChevronRight, Unlink, Users, UserPlus, History, FolderOpen, Maximize2, Brain, FileDiff } from 'lucide-svelte';
+  import { Plus, Trash2, Check, CircleAlert, X as XIcon, Loader2, ShieldCheck, LayoutGrid, Terminal, Network, Bookmark, Boxes, MapPin, Rows3, Activity, Copy, CheckCheck, Edit2, Power, Upload, Link as LinkIcon, Globe, Lock, Database, Info, Tag, ChevronLeft, ChevronRight, Unlink, Users, UserPlus, History, FolderOpen, Maximize2, Brain, FileDiff, ListChecks, Table2 } from 'lucide-svelte';
   import { Parser as N3Parser } from 'n3';
   import ConfirmModal from '../components/ConfirmModal.svelte';
   import AttachShapesDialog from '../components/AttachShapesDialog.svelte';
@@ -517,6 +520,7 @@
   let attachTarget = null;             // { kind, id, label } — drives the shared dialog
 
   async function loadEffectiveShapes() {
+    void loadDatasetProfiles();
     if (!$isAuthenticated) return;
     loadingEffective = true;
     try {
@@ -532,6 +536,20 @@
       datasetBoundIds = new Set();
     }
     loadingEffective = false;
+  }
+
+  // The requirement profiles among the dataset's shapes: shapes graphs that
+  // restate shapes of a base for one use of the data. With any, the effective
+  // shapes are grouped under their base and the page gets a completeness
+  // section; without, nothing on the page changes. Read for anyone who may
+  // see the dataset, signed in or not.
+  let datasetProfiles = [];
+  async function loadDatasetProfiles() {
+    try {
+      datasetProfiles = (await listShaclProfiles({ dataset: id }))?.profiles || [];
+    } catch (_e) {
+      datasetProfiles = [];
+    }
   }
 
   // Linked data preview
@@ -1266,6 +1284,7 @@
     { id: 'dataset-versions', label: $i18nT('pages.datasetDetail.historyTitle') },
     { id: 'services', label: $i18nT('pages.datasetDetail.sparqlServices') },
     { id: 'validation', label: $i18nT('pages.datasetDetail.validation'), visible: $isAuthenticated },
+    { id: 'completeness', label: $i18nT('pages.datasetDetail.completeness'), visible: datasetProfiles.length > 0 },
     { id: 'exchange', label: $i18nT('components.exchange.navLabel') },
     { id: 'identity', label: $i18nT('components.identityPolicy.navLabel'), visible: $isAuthenticated },
     { id: 'access', label: $i18nT('pages.datasetDetail.access'), visible: canManage },
@@ -1913,6 +1932,9 @@
         <span class="hint-text"><Loader2 size={12} class="animate-spin" /> {$i18nT('system.loading')}</span>
       {:else if effectiveShapes.length === 0}
         <span class="hint-text">{$i18nT('pages.datasetDetail.noShapesAttachedPre')}<strong>{$i18nT('pages.datasetDetail.attachShapes')}</strong>{$i18nT('pages.datasetDetail.noShapesAttachedPost')}</span>
+      {:else if datasetProfiles.length > 0}
+        <EffectiveShapes shapes={effectiveShapes} boundIds={datasetBoundIds} profiles={datasetProfiles}
+          units={validationReport?.units} datasetId={id} />
       {:else}
         <ul class="eff-list">
           {#each effectiveShapes as s (s.id)}
@@ -1987,6 +2009,26 @@
       </ul>
     </div>
   {/if}
+</div>
+{/if}
+
+<!-- Completeness per requirement profile: a count, readable by anyone who may
+     see the dataset. Only for a dataset that has a profile. -->
+{#if datasetProfiles.length > 0}
+<div class="card" id="completeness">
+  <div class="section-head">
+    <div class="section-head-left">
+      <ListChecks size={15} />
+      <h3>{$i18nT('pages.datasetDetail.completeness')}</h3>
+    </div>
+    <div class="flex items-center gap-2">
+      <Link to="/datasets/{id}/profiles" class="btn btn-sm btn-ghost">
+        <Table2 size={13} /> {$i18nT('pages.datasetDetail.openProfileMatrix')}
+      </Link>
+    </div>
+  </div>
+  <p class="hint-text">{$i18nT('pages.datasetDetail.completenessHint')}</p>
+  <ProfileCompleteness datasetId={id} profiles={datasetProfiles} />
 </div>
 {/if}
 
