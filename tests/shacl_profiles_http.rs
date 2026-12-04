@@ -141,6 +141,52 @@ async fn a_dataset_lists_its_profiles_read_against_the_base() {
     assert_eq!(property(sensor, UNIT)["required"], json!(true), "{j}");
 }
 
+/// With `unasked=true` each class also lists the rest of its base shape: the
+/// paths the base states and the profile leaves alone. A matrix of
+/// properties against profiles needs them, to show what no purpose asks for.
+#[tokio::test]
+async fn the_rest_of_the_base_shape_comes_on_request() {
+    let (state, _alice, bob) = fixture();
+
+    // Not asked for: the key is not there, and the listing is as it was.
+    let plain = get_json(&state, LIST, Some(&bob)).await;
+    let bridge = class(entry(&plain["profiles"], "graph_iri", ASSET_LIST), BRIDGE);
+    assert!(bridge.get("unasked").is_none(), "{plain}");
+
+    let j = get_json(&state, &format!("{LIST}&unasked=true"), Some(&bob)).await;
+    let asset_list = entry(&j["profiles"], "graph_iri", ASSET_LIST);
+    let bridge = class(asset_list, BRIDGE);
+    // The base lists name, length, inspected and owner; the asset list asks
+    // for the first two.
+    let rest = bridge["unasked"].as_array().expect("unasked");
+    let mut paths: Vec<&str> = rest.iter().filter_map(|u| u["path"].as_str()).collect();
+    paths.sort();
+    assert_eq!(paths, vec![INSPECTED, OWNER], "{j}");
+    assert_eq!(
+        entry(&bridge["unasked"], "path", OWNER),
+        &json!({
+            "path": OWNER,
+            "label": null,
+            "base": { "min": null, "max": 1, "datatype": null, "node_kind": SH_IRI },
+        }),
+        "{j}"
+    );
+    // What the profile asks for is the same with and without it.
+    assert_eq!(
+        bridge["properties"],
+        class(entry(&plain["profiles"], "graph_iri", ASSET_LIST), BRIDGE)["properties"],
+        "{j}"
+    );
+
+    // The inspection asks for everything the sensor shape lists.
+    let sensor = class(entry(&j["profiles"], "graph_iri", INSPECTION), SENSOR);
+    assert_eq!(sensor["unasked"], json!([]), "{j}");
+
+    // Any other value is refused.
+    let (st, text) = get(&state, &format!("{LIST}&unasked=yes"), Some(&bob)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{text}");
+}
+
 #[tokio::test]
 async fn labels_and_titles_come_in_the_language_asked_for() {
     let (state, _alice, bob) = fixture();

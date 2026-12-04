@@ -7,10 +7,17 @@
   //
   // The data is the answer of GET /api/browse/resource/context, which only
   // names what the caller may read. Nothing to show renders nothing.
+  //
+  // Under each dataset that holds the resource: one line per requirement
+  // profile of that dataset that is about it, saying it is complete or which
+  // required properties it misses (GET /api/datasets/:id/profiles/instance).
+  import { untrack } from 'svelte';
   import { t } from 'svelte-i18n';
-  import { BookOpen, Tag, Database, Boxes, ShieldCheck } from 'lucide-svelte';
+  import { BookOpen, Tag, Database, Boxes, ShieldCheck, Check, CircleAlert } from 'lucide-svelte';
   import { Link } from '../lib/router/index.js';
   import { shortenIRI } from '../lib/rdf-utils.js';
+  import { getInstanceProfiles } from '../lib/api.js';
+  import { missingOf, pathName, profileName, profilesAbout, type InstanceProfile } from '../lib/shaclProfiles';
 
   type ModelRef = {
     model_id: string;
@@ -43,6 +50,7 @@
     iri = '',
     onOpenResource = (_iri: string) => {},
     onShowInstances = null,
+    loadProfiles = getInstanceProfiles,
   }: {
     context?: Context | null;
     /** The resource the page is about: a model link opens the model on it. */
@@ -50,6 +58,8 @@
     onOpenResource?: (_iri: string) => void;
     /** Shows the resources typed with this one, when the page can. */
     onShowInstances?: (() => void) | null;
+    /** Reads the resource against a dataset's requirement profiles. Injected in tests. */
+    loadProfiles?: typeof getInstanceProfiles;
   } = $props();
 
   let definedIn = $derived(context?.defined_in ?? []);
@@ -60,6 +70,27 @@
   let anything = $derived(
     definedIn.length > 0 || instanceOf.length > 0 || datasets.length > 0 || conforming.length > 0 || instances.total > 0,
   );
+
+  // The requirement profiles that are about the resource, by dataset. Asked
+  // per dataset that holds it; a dataset without a profile, or a resource no
+  // profile is about, adds no line. A resource in very many datasets is asked
+  // about for the first few only.
+  const PROFILED_DATASETS = 6;
+  let profiled = $state<Record<string, InstanceProfile[]>>({});
+  $effect(() => {
+    const node = iri;
+    const ids = datasets.slice(0, PROFILED_DATASETS).map((d) => d.id);
+    untrack(() => { profiled = {}; });
+    if (!node || ids.length === 0) return;
+    const ctl = new AbortController();
+    for (const id of ids) {
+      Promise.resolve()
+        .then(() => loadProfiles(id, node, { signal: ctl.signal }))
+        .then((answer) => { if (!ctl.signal.aborted) profiled[id] = profilesAbout(answer); })
+        .catch(() => { /* the lines are left out */ });
+    }
+    return () => ctl.abort();
+  });
 
   // The model viewer on the version, opened on a term when there is one.
   function modelHref(model: { model_id: string; version?: string | null }, term = ''): string {
@@ -133,6 +164,24 @@
                   </Link>
                 {:else}
                   <span class="rc-note">{$t('components.resourceContext.noModelDeclared')}</span>
+                {/if}
+                {#if (profiled[ds.id] ?? []).length > 0}
+                  <ul class="rc-profiles" aria-label={$t('components.resourceContext.profilesLabel')}>
+                    {#each profiled[ds.id] as p (p.profile)}
+                      <li class="rc-profile" data-profile={p.profile} data-complete={p.complete ? 'true' : 'false'}>
+                        {#if p.complete}
+                          <Check size={12} class="rc-ok" />
+                          <span><strong title={p.profile}>{profileName(p)}</strong>: {$t('components.resourceContext.profileComplete')}</span>
+                        {:else}
+                          <CircleAlert size={12} class="rc-miss" />
+                          <span>
+                            <strong title={p.profile}>{profileName(p)}</strong>: {$t('components.resourceContext.profileMissing')}
+                            {#each missingOf(p) as m, i (m.path)}{i > 0 ? ', ' : ''}<span class="rc-path" title={m.path}>{pathName(m)}</span>{/each}
+                          </span>
+                        {/if}
+                      </li>
+                    {/each}
+                  </ul>
                 {/if}
               </li>
             {/each}
@@ -212,6 +261,12 @@
   .rc-show { margin-top: 0.4rem; padding: 0; border: 0; background: none; color: var(--brand-600); font-size: 0.8rem; cursor: pointer; }
   .rc-show:hover { text-decoration: underline; }
   .rc-class:focus-visible, .rc-show:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+  .rc-profiles { flex-basis: 100%; margin-left: 1.15rem; gap: 0.15rem; }
+  .rc-profile { font-size: 0.8rem; align-items: flex-start; flex-wrap: nowrap; }
+  .rc-profile :global(svg) { flex-shrink: 0; margin-top: 0.2rem; }
+  .rc-profile :global(.rc-ok) { color: var(--success-500); }
+  .rc-profile :global(.rc-miss) { color: var(--warning-500); }
+  .rc-path { font-weight: 500; }
   @media (max-width: 40rem) {
     dl { grid-template-columns: 1fr; gap: 0.15rem 0; }
     dd { margin-bottom: 0.5rem; }

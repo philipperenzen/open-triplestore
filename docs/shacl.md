@@ -624,6 +624,12 @@ curl "http://localhost:7878/api/shacl/profiles?model=m1&version=1.0"
   syntax when it is not a single predicate. `label` is the `sh:name` of the
   shape or property shape, else the `rdfs:label` or `skos:prefLabel` of the
   class or property in the profile, its base or the model graphs in scope.
+- With `unasked=true` each class also has `unasked`: the paths the base
+  shape lists that the profile does not ask for, each as
+  `{ "path": …, "label": …, "base": { … } }`. Together with `properties`
+  that is every property of the class the base knows, which is what a table
+  of properties against profiles needs. Without the parameter the key is
+  left out.
 - `findings` says what does not line up with the base:
 
   | `code` | Meaning |
@@ -698,10 +704,55 @@ says the dataset holds graphs they may not. `profile` must be a profile that
 `GET /api/shacl/profiles?dataset=<id>` lists for the caller; any other graph
 is `404`, and a profile whose base is not theirs to read is `403`.
 
+### One instance against the profiles
+
+`GET /api/datasets/<id>/profiles/instance?instance=<iri>` reads one node of
+the dataset against every profile of the dataset, for a page about that node:
+
+```bash
+curl "http://localhost:7878/api/datasets/bridges/profiles/instance?instance=http%3A%2F%2Fexample.org%2Fid%2Fsouth"
+```
+
+```json
+{ "dataset": "bridges",
+  "instance": "http://example.org/id/south",
+  "partial": false,
+  "profiles": [
+    { "profile": "http://example.org/shapes/profile/asset-list",
+      "title": "Asset list",
+      "profile_of": ["http://example.org/shapes/base"],
+      "withheld": false,
+      "complete": false,
+      "classes": [
+        { "class": "http://example.org/def/Bridge",
+          "shape": "http://example.org/shapes/base#Bridge", "label": "Bridge",
+          "complete": false,
+          "properties": [
+            { "path": "http://example.org/def/length", "label": null,
+              "min": 0, "required": false, "filled": true },
+            { "path": "http://example.org/def/name", "label": "name",
+              "min": 1, "required": true, "filled": false } ] } ] } ] }
+```
+
+- `classes` lists the shapes of the profile the node belongs to: it is typed
+  with the class or with a subclass of it, as the completeness count reads
+  membership. A profile that is not about the node has `"classes": []` and
+  `"complete": null`.
+- `filled` is `true` when the node has at least `min` values for the path (at
+  least one for a path with `sh:minCount 0`). `complete` is `true` when no
+  required path is short, per shape and for the profile as a whole.
+- A blank node is named as `_:label`, the way the store lists it.
+- A profile whose base the caller may not read is listed with
+  `"withheld": true`, no classes and `"complete": null`.
+
+Like the completeness count it reads values and records nothing: it reads
+the statements of this one node, so it does not grow with the dataset.
+`partial` and the access rules are those of the completeness route.
+
 ### Term alignment
 
 A profile can be written in other terms than the data: a profile on a
-reference model, data in a local model. With `align=skos`, both routes above
+reference model, data in a local model. With `align=skos`, the routes above
 let a class or a path of the profile match a class or property of the data
 that a model graph in scope links to it, in either direction, with one of:
 
@@ -749,6 +800,46 @@ state.
   ```bash
   curl "http://localhost:7878/api/models/m1/versions/1.0/data?graphs=named&format=trig"
   ```
+
+### Profiles in the interface
+
+The web interface shows profiles on top of the routes above. A dataset or a
+model without a profile looks as it did.
+
+- **Model viewer, classes.** For a version that carries profiles, the class
+  panel has one column per profile next to the attributes and relations of a
+  class, with a mark per property: required, optional (relevant, not
+  required) or not asked. What a profile asks of a class it asks of its
+  subclasses too. The picker above the class tree narrows the tree and the
+  panel to what one profile asks. A property a profile asks for that the
+  panel does not list for the class is shown under it; when the base shape
+  does not list it either, it carries a warning. The viewer reads such a
+  version with `graphs=named` and leaves the profile graphs out of the model
+  it draws, so the shapes a profile restates do not show as shapes of the
+  model. The raw views (triples, graph) still show everything.
+- **Dataset page.** "Effective shapes" lists each profile under its base
+  instead of beside it, with the result of its unit in the report on screen:
+  conforms, does not conform, nothing was checked, or not validated.
+  "Completeness" has, per profile, a bar per class for the share of required
+  values that are filled. A class opens to its properties, and a required
+  property to the instances that miss it, each a link to the triple browser
+  on that instance. These are the counts of the completeness route, not a
+  validation run.
+- **Properties by profile** (`/datasets/<id>/profiles` and
+  `/models/<id>/profiles?version=<ver>`, linked from the dataset page and
+  the model pages). For one class: a row per property of the base shape and
+  a column per profile, each cell required, optional or not asked. The rows
+  can be narrowed to the properties at least one profile asks for, or to the
+  ones every profile shown asks for, and the cells on screen download as CSV.
+- **Shape graph editor.** A shape graph that is a profile in a dataset
+  (opened from the dataset page, or bound to a dataset) opens as an overlay
+  on its base instead of as shapes without a target: each entry next to the
+  base property it restricts, the cardinality and type of the base read-only,
+  the minimum and maximum of the profile editable, and the findings of the
+  listing on the row they concern. The Turtle source stays one tab away.
+- **Resource page.** For an instance, the "Model and data" card has, for
+  each dataset that holds it, one line per profile that is about it:
+  complete, or the required properties that are missing.
 
 ---
 

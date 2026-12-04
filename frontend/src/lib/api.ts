@@ -4,6 +4,8 @@
 // free of the import cycle api.ts is otherwise careful to avoid.
 import { uiLang } from './ontology/termDisplay';
 import { BASE_PATH, withBase } from './basePath';
+import { byProfileName } from './shaclProfiles';
+import type { Completeness, InstanceProfiles, ProfilesResponse } from './shaclProfiles';
 
 // The backend sits under the same path prefix as the web UI (a reverse proxy
 // strips it for both, see docs/operations.md): '' at the root, `/ots` under
@@ -1273,6 +1275,67 @@ export const deleteBinding = (target: ValidationTarget, shapeGraphId: string) =>
 export const getDatasetEffectiveShapes = (datasetId: string) =>
   request('GET', `/api/datasets/${datasetId}/effective-shapes`);
 
+// ─── Requirement profiles ───────────────────────────────────────────────────
+// Read-only, and scoped by the server to what the caller may read. Titles and
+// labels come back in one language, so the reader's travels with the request.
+function profileQuery(params: Record<string, string | number | boolean | undefined | null>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '' && v !== false) qs.set(k, String(v));
+  }
+  const lang = uiLang();
+  if (lang) qs.set('lang', lang);
+  return qs.toString();
+}
+/**
+ * The requirement profiles of a dataset or of a model version, each read
+ * against its base. `unasked` adds, per class, the paths the base shape lists
+ * and the profile does not ask for.
+ */
+export const listShaclProfiles = async (
+  scope: { dataset: string } | { model: string; version?: string },
+  opts: { unasked?: boolean; align?: 'skos'; signal?: AbortSignal } = {},
+): Promise<ProfilesResponse> => {
+  const res: ProfilesResponse = await request(
+    'GET',
+    `/api/shacl/profiles?${profileQuery({ ...scope, unasked: opts.unasked, align: opts.align })}`,
+    null,
+    { signal: opts.signal },
+  );
+  // By name, so every view shows the profiles in the same order.
+  if (Array.isArray(res?.profiles)) res.profiles = byProfileName(res.profiles);
+  return res;
+};
+/** How complete a dataset is for one profile, with a page of the instances that miss a required value. */
+export const getProfileCompleteness = (
+  datasetId: string,
+  profile: string,
+  opts: { class?: string; path?: string; limit?: number; offset?: number; align?: 'skos'; signal?: AbortSignal } = {},
+): Promise<Completeness> => {
+  const { signal, ...filters } = opts;
+  return request(
+    'GET',
+    `/api/datasets/${encodeURIComponent(datasetId)}/profiles/completeness?${profileQuery({ profile, ...filters })}`,
+    null,
+    { signal },
+  );
+};
+/** One node of a dataset against every profile of the dataset. */
+export const getInstanceProfiles = async (
+  datasetId: string,
+  instance: string,
+  opts: { signal?: AbortSignal } = {},
+): Promise<InstanceProfiles> => {
+  const res: InstanceProfiles = await request(
+    'GET',
+    `/api/datasets/${encodeURIComponent(datasetId)}/profiles/instance?${profileQuery({ instance })}`,
+    null,
+    { signal: opts.signal },
+  );
+  if (Array.isArray(res?.profiles)) res.profiles = byProfileName(res.profiles);
+  return res;
+};
+
 // ─── SHACL Studio: tooling ──────────────────────────────────────────────────
 /** Real classes + properties present in the selected scope — feeds the visual builder + autocomplete. */
 export const getModelContext = (params: { dataset?: string; graphs?: string[] }) => {
@@ -1777,9 +1840,12 @@ export function uploadDataModelVersion(id, file, versionOverride, notes, merge, 
     });
 }
 
-export function getDataModelVersionDataUrl(id, ver, format, graph) {
+// `graphs: 'named'` (with `trig` or `nquads`) keeps the sub-graphs of the
+// version apart, each under its own graph IRI, instead of merging them.
+export function getDataModelVersionDataUrl(id, ver, format, graph, graphs: '' | 'named' = '') {
   let url = withBase(`/api/models/${id}/versions/${ver}/data?format=${format || 'trig'}`);
   if (graph) url += `&graph=${encodeURIComponent(graph)}`;
+  if (graphs) url += `&graphs=${graphs}`;
   return url;
 }
 

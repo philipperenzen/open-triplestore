@@ -1267,6 +1267,10 @@ pub fn build_router(state: AppState, cors_origins: &str, trusted_cidrs: Vec<IpNe
             get(crate::shacl_profiles::handlers::completeness),
         )
         .route(
+            "/api/datasets/{dataset_id}/profiles/instance",
+            get(crate::shacl_profiles::handlers::instance_profiles),
+        )
+        .route(
             "/api/shacl/profiles",
             get(crate::shacl_profiles::handlers::list_profiles),
         )

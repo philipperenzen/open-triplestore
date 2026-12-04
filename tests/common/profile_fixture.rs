@@ -1,5 +1,6 @@
 //! The fixture of the requirement-profile route tests
 //! (`tests/shacl_profiles_http.rs`, `tests/shacl_profile_completeness_http.rs`,
+//! `tests/shacl_profile_instance_http.rs`,
 //! `tests/shacl_profile_graph_listing_http.rs`,
 //! `tests/model_version_named_graphs_http.rs`) and of the profile tests of
 //! the paths that validate outside dataset validation

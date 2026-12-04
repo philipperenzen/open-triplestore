@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
-  import { parseTurtle } from '../lib/ontology/loader.js';
+  import { parseTurtle, mergedWithout } from '../lib/ontology/loader.js';
   import { fetchRetry429 } from '../lib/api.js';
   import OntologyModelViewer from './OntologyModelViewer.svelte';
   import GraphCanvas from './GraphCanvas.svelte';
@@ -23,12 +23,23 @@
   export let rawDataUrl: string | null = null;
   /** A term of the model to open the model view on (a deep link). */
   export let initialTerm: string = '';
+  /**
+   * Named graphs of the loaded data that stay out of the model view: the
+   * requirement profiles of a version, which restate shapes of their base.
+   * The raw views (triples, distribution, graph) still read everything.
+   */
+  export let modelExcludesGraphs: string[] = [];
+  /** The requirement profiles in scope, for the class panel's columns. */
+  export let profiles: any[] = [];
 
   type Mode = 'ontology' | 'graph' | 'tabular' | 'schema';
   let activeMode: Mode = 'ontology';
 
   // ── Loaded local store (rawDataUrl path) ────────────────────────────────────
   let loadedStore: any = null;
+  // What the model view reads: `loadedStore`, or it without the graphs in
+  // `modelExcludesGraphs`.
+  let modelStore: any = null;
   let storeLoaded = false;
   // Whether the load has finished, successfully or not. Gate rendering on this
   // rather than on `storeLoaded` so a failed fetch shows an error instead of an
@@ -51,6 +62,7 @@
         const turtle = await resp.text();
         const res = await parseTurtle(turtle);
         loadedStore = res.store;
+        modelStore = modelExcludesGraphs.length ? mergedWithout(res.store, modelExcludesGraphs) : res.store;
         storeLoaded = true;
       } catch (e: any) {
         storeError = e?.message || $t('components.ontologyBrowserPanel.failedToLoadData');
@@ -70,6 +82,7 @@
     storeSettled = false;
     storePromise = null;
     loadedStore = null;
+    modelStore = null;
     storeError = '';
     return ensureStoreLoaded();
   }
@@ -543,7 +556,8 @@
           {graphIri} {subGraphs} {versionLabel}
           initialTab="classes"
           {initialTerm}
-          preloadedStore={loadedStore}
+          {profiles}
+          preloadedStore={modelStore}
           allowSparqlFallback={!rawDataUrl}
           on:reload={reloadStore}
         />

@@ -81,7 +81,7 @@ pub fn issue_access_token(
     let token = encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(config.secret.as_bytes()),
+        &EncodingKey::from_secret(config.secret.as_bytes())?,
     )?;
 
     Ok(token)
@@ -108,7 +108,7 @@ pub fn issue_refresh_token(
     let token = encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(config.secret.as_bytes()),
+        &EncodingKey::from_secret(config.secret.as_bytes())?,
     )?;
 
     Ok(token)
@@ -140,7 +140,7 @@ pub fn issue_mfa_token(
     Ok(encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(config.secret.as_bytes()),
+        &EncodingKey::from_secret(config.secret.as_bytes())?,
     )?)
 }
 
@@ -148,7 +148,7 @@ pub fn issue_mfa_token(
 pub fn verify_token(config: &JwtConfig, token: &str) -> anyhow::Result<Claims> {
     let token_data = decode::<Claims>(
         token,
-        &DecodingKey::from_secret(config.secret.as_bytes()),
+        &DecodingKey::from_secret(config.secret.as_bytes())?,
         &Validation::new(Algorithm::HS256),
     )?;
 

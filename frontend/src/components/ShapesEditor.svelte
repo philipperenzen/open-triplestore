@@ -5,7 +5,7 @@
   import { getShapes, putShapes, inferDataset, getShapeGraphTurtle, putShapeGraphTurtle, getModelContext } from '../lib/api.js';
   import SparqlEditorCM from './SparqlEditorCM.svelte';
   import { t } from 'svelte-i18n';
-  import { Save, Zap, Loader2, Check, RefreshCw, Lightbulb, Plus, Search, X, Code, LayoutGrid, Sparkles, CornerDownLeft } from 'lucide-svelte';
+  import { Save, Zap, Loader2, Check, RefreshCw, Lightbulb, Plus, Search, X, Code, LayoutGrid, Sparkles, CornerDownLeft, Layers } from 'lucide-svelte';
   import { toastError } from '../lib/toast.ts';
   import { SHACL_CONSTRAINT_CARDS, CONSTRAINT_GROUPS } from '../lib/shaclConstraints.ts';
   import { formatBytes } from '../lib/format.ts';
@@ -13,6 +13,7 @@
   import AiAssistPanel from './AiAssistPanel.svelte';
   import PartialRunNote from './PartialRunNote.svelte';
   import ShapeBuilder from './ShapeBuilder.svelte';
+  import ProfileOverlay from './profiles/ProfileOverlay.svelte';
 
   /**
    * Dispatches `saved` with `{ version, message }` after a successful save.
@@ -37,6 +38,15 @@
    * @type {string[]}
    */
   export let usageTargets = [];
+  /**
+   * What the profiles listing says of the open graph when it is a requirement
+   * profile (an entry of `GET /api/shacl/profiles`), else null. A profile
+   * restates shapes of its base and names no target, so the builder would
+   * show loose shapes that select nothing: it opens as an overlay on its base
+   * instead, and the builder is not offered for it.
+   * @type {import('../lib/shaclProfiles').Profile | null}
+   */
+  export let profile = null;
 
   let editorRef;
   let builderRef;
@@ -50,8 +60,11 @@
   let saveSuccess = false;
   let inferResult = null;
 
-  let view = 'visual'; // 'visual' | 'source'
+  let view = profile ? 'overlay' : 'visual'; // 'visual' | 'overlay' | 'source'
   let aiOpen = false;
+  // The builder is for a graph that is no profile, the overlay for one that is.
+  $: if (profile && view === 'visual') view = 'overlay';
+  $: if (!profile && view === 'overlay') view = 'visual';
 
   // Real classes + properties of the dataset's data, used to drive the visual
   // builder's target/path pickers. Library mode (no datasetId) degrades to free
@@ -285,7 +298,11 @@
       <span class="section-label">{$t('pages.shaclShapes.shapes')} ({shapeCount ?? '…'})</span>
       {#if parseError}<span class="parse-bad" title={parseError}><X size={12} /> {$t('pages.shaclShapes.invalidTurtle')}</span>{/if}
       <div class="view-toggle">
-        <button class="vt" class:active={view === 'visual'} on:click={() => setView('visual')} title={$t('pages.shaclShapes.visualBuilderTitle')}><LayoutGrid size={13} /> {$t('pages.shaclShapes.build')}</button>
+        {#if profile}
+          <button class="vt" class:active={view === 'overlay'} on:click={() => setView('overlay')} title={$t('components.profiles.overlay.tabTitle')}><Layers size={13} /> {$t('components.profiles.overlay.tab')}</button>
+        {:else}
+          <button class="vt" class:active={view === 'visual'} on:click={() => setView('visual')} title={$t('pages.shaclShapes.visualBuilderTitle')}><LayoutGrid size={13} /> {$t('pages.shaclShapes.build')}</button>
+        {/if}
         <button class="vt" class:active={view === 'source'} on:click={() => setView('source')} title={$t('pages.shaclShapes.turtleSourceTitle')}><Code size={13} /> {$t('pages.shaclShapes.source')}</button>
       </div>
     </div>
@@ -383,6 +400,13 @@
         {onParsed}
       />
     </div>
+
+    <!-- A requirement profile, next to its base -->
+    {#if profile}
+      <div class="cards" class:hidden={view !== 'overlay'}>
+        <ProfileOverlay turtle={shapesContent} {profile} {loading} onChange={(ttl) => (shapesContent = ttl)} />
+      </div>
+    {/if}
 
     <!-- Turtle source (kept mounted so jump-to-source works) -->
     <div class="source" class:hidden={view !== 'source'}>
