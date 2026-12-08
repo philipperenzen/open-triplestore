@@ -612,6 +612,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   retention checklist.
 
 ### Security
+- **`serde_json` 1.0.157 for two published advisories.** `serde_json` before
+  1.0.157 had two flaws around its `RawValue` type, which this build compiles
+  in through `axum`. RUSTSEC-2026-0650: a crafted JSON document could get
+  past the parser's nesting limit and exhaust the stack while it was read
+  into a `serde_json::Value`. The server reads JSON request bodies into that
+  type, so a request could reach it. RUSTSEC-2026-0649: a `RawValue` read out
+  of a JSON map could end up holding text that is not one valid JSON value.
+  The server's own code does not use `RawValue`. The lockfile changes for
+  this package only, from 1.0.154 to 1.0.157.
 - **Frontend dependency: DOMPurify 3.5.0.** With `SAFE_FOR_TEMPLATES`,
   DOMPurify up to 3.4.18 could return markup in which a template expression
   reassembles, through a nested `<form>`, when the sanitized output is parsed
