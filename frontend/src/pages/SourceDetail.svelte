@@ -19,7 +19,7 @@
     Database, Loader2, Play, Undo2, Trash2, Table2, KeyRound, Link2, AlertTriangle, Check, Lock,
     ShieldCheck, ShieldAlert, Sparkles, FileCode, Activity, FlaskConical, GitCompareArrows, Save,
     Ticket, X, ChevronDown, ChevronRight, ThumbsUp, ThumbsDown, Pencil, Rocket, Wand2,
-    MessageSquare, ClipboardList, Camera,
+    MessageSquare, ClipboardList, Camera, CircleAlert,
   } from 'lucide-svelte';
   import {
     getSource, introspectSource, previewSourceTable, listSourceMappings, listSourceRuns,
@@ -30,11 +30,11 @@
   } from '../lib/api.js';
   import { Link, navigate } from '../lib/router/index.js';
   import { shortenIRI } from '../lib/rdf-utils.js';
-  import { formatShaclPath } from '../lib/validationReport.js';
+  import { formatShaclPath, runCheckedNothing } from '../lib/validationReport.js';
   import { parseSourceProfile } from '../lib/sourceProfile.ts';
   import { parseRmlMatrix } from '../lib/rmlMatrix.ts';
   import { isAdmin, authInitialized } from '../lib/stores.js';
-  import { toastError, toastSuccess } from '../lib/toast.ts';
+  import { toastError, toastSuccess, toastWarn } from '../lib/toast.ts';
   import SparqlEditorCM from '../components/SparqlEditorCM.svelte';
 
   export let id;
@@ -410,13 +410,28 @@
 
   // ───────────────────────────── Runs ─────────────────────────────
 
+  /**
+   * Whether a run's gates selected no node of its graph. A run says so in its
+   * `shacl` summary, next to `conforms`; it carries no report to read.
+   */
+  const runUnchecked = (r) => runCheckedNothing(r?.shacl);
+
+  /**
+   * Announce a run that reached production. A run whose gates selected no
+   * node was promoted without being checked: a warning, not a pass.
+   */
+  function announcePromoted(promotedRun, key) {
+    if (runUnchecked(promotedRun)) toastWarn($t('pages.sourceDetail.promotedUnchecked'));
+    else toastSuccess($t(key));
+  }
+
   async function run() {
     if (!selectedMapping) return;
     running = true;
     gateReport = null;
     try {
-      await startSourceRun(id, { mapping: selectedMapping, mode: 'full' });
-      toastSuccess($t('pages.sourceDetail.runSucceeded'));
+      const created = await startSourceRun(id, { mapping: selectedMapping, mode: 'full' });
+      announcePromoted(created, 'pages.sourceDetail.runSucceeded');
       await load();
     } catch (e) {
       // A 422 is the write gate refusing the run, not a failure to run: the
@@ -438,8 +453,8 @@
     running = true;
     gateReport = null;
     try {
-      await startSourceRun(id, { mode: 'snapshot' });
-      toastSuccess($t('pages.sourceDetail.snapshotSucceeded'));
+      const created = await startSourceRun(id, { mode: 'snapshot' });
+      announcePromoted(created, 'pages.sourceDetail.snapshotSucceeded');
       await load();
     } catch (e) {
       if (e.status === 422) {
@@ -482,7 +497,7 @@
     try {
       const out = await promoteRun(runId);
       source = out.source;
-      toastSuccess($t('pages.sourceDetail.promoted'));
+      announcePromoted(out.run, 'pages.sourceDetail.promoted');
       await load();
       await loadReviews();
     } catch (e) {
@@ -949,9 +964,16 @@
           <div class="bar">
             <strong>{$t('pages.sourceDetail.drRows', { values: { rows: drResult.rows, triples: drResult.triples } })}</strong>
             {#if drResult.report}
-              <span class="chip" class:chip-ok={drResult.report.conforms} class:chip-warn={!drResult.report.conforms}>
-                {drResult.report.conforms ? $t('pages.sourceDetail.drConforms') : $t('pages.sourceDetail.drViolations', { values: { count: drResult.report.results_count } })}
-              </span>
+              <!-- Shapes that selected no node of the sample report nothing: not a sample that conforms. -->
+              {#if runCheckedNothing(drResult)}
+                <span class="chip chip-unchecked" title={$t('pages.validation.nothingCheckedHint')}>
+                  <CircleAlert size={11} /> {$t('pages.validation.nothingChecked')}
+                </span>
+              {:else}
+                <span class="chip" class:chip-ok={drResult.report.conforms} class:chip-warn={!drResult.report.conforms}>
+                  {drResult.report.conforms ? $t('pages.sourceDetail.drConforms') : $t('pages.sourceDetail.drViolations', { values: { count: drResult.report.results_count } })}
+                </span>
+              {/if}
             {/if}
             <span class="dim small">{$t('pages.sourceDetail.expires', { values: { graph: drResult.graph, when: when(drResult.expires_at) } })}</span>
           </div>
@@ -960,6 +982,9 @@
               <span class="chip chip-tiny" title={m.triples_map}>{m.table ?? shortenIRI(m.triples_map)}: {$t('pages.sourceDetail.drMaps', { values: { sampled: m.sampled_rows, pulled: m.pulled_in_rows } })} → {m.triples}</span>
             {/each}
           </div>
+          {#if runCheckedNothing(drResult)}
+            <p class="unchecked-note"><CircleAlert size={12} /> {$t('pages.validation.nothingCheckedHint')}</p>
+          {/if}
           {#if drResult.warnings.length}
             <ul class="warnings">{#each drResult.warnings as w}<li><AlertTriangle size={12} /> {w}</li>{/each}</ul>
           {/if}
@@ -1023,6 +1048,9 @@
                   <span class="chip chip-tiny">#{r.n}</span> <span class="dim small">{r.at}</span> <code>{r.mapping}</code>
                   <span class="small" class:bad={r.defects > 0}>{$t('pages.sourceDetail.mappingDefects')}: {r.defects}</span>
                   <span class="small">{$t('pages.sourceDetail.dataIssues')}: {r.issues}</span>
+                  {#if runCheckedNothing(r.result)}
+                    <span class="chip chip-tiny chip-unchecked" title={$t('pages.validation.nothingCheckedHint')}>{$t('pages.validation.nothingChecked')}</span>
+                  {/if}
                   <span class="small dim">{r.triples} {$t('pages.sourceDetail.triples')}</span>
                 </button>
               </li>
@@ -1083,11 +1111,18 @@
                 <span>{$t('pages.sourceDetail.nowHolding', { values: { count: r.graph_triples.toLocaleString() } })}</span>
                 <span>{duration(r.duration_ms)}</span>
                 {#if r.shacl}
-                  <span class:bad={!r.shacl.conforms}>
-                    {r.shacl.conforms
-                      ? $t('pages.sourceDetail.shaclClean')
-                      : $t('pages.sourceDetail.shaclViolations', { values: { count: r.shacl.violations } })}
-                  </span>
+                  <!-- A run whose gates selected no node conforms and was not checked. -->
+                  {#if runUnchecked(r)}
+                    <span class="chip chip-unchecked" title={$t('pages.validation.nothingCheckedHint')}>
+                      <CircleAlert size={11} /> {$t('pages.validation.nothingChecked')}
+                    </span>
+                  {:else}
+                    <span class:bad={!r.shacl.conforms}>
+                      {r.shacl.conforms
+                        ? $t('pages.sourceDetail.shaclClean')
+                        : $t('pages.sourceDetail.shaclViolations', { values: { count: r.shacl.violations } })}
+                    </span>
+                  {/if}
                 {/if}
               </div>
               {#if r.error}<div class="run-error">{r.error}</div>{/if}
@@ -1240,6 +1275,12 @@
   .chip em { font-style: normal; opacity: .6; }
   .chip-ok { background: color-mix(in srgb, green 14%, transparent); }
   .chip-warn { background: color-mix(in srgb, orange 18%, transparent); }
+  /* A validation in which no shape selected a node: amber, never the green of a pass. */
+  .chip-unchecked { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+  .unchecked-note { display: flex; gap: .4rem; align-items: flex-start; margin: .5rem 0 0; font-size: .8rem; color: #92400e; }
+  .unchecked-note :global(svg) { flex-shrink: 0; margin-top: .15rem; }
+  :global(:is([data-theme="dark"], .dark)) .chip-unchecked { background: rgba(245,158,11,0.18); color: #fcd34d; border-color: rgba(245,158,11,0.3); }
+  :global(:is([data-theme="dark"], .dark)) .unchecked-note { color: #fcd34d; }
   .chip-assist { background: color-mix(in srgb, rebeccapurple 16%, transparent); }
   .tbl-head { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; width: 100%; background: none; border: 0; color: inherit; cursor: pointer; padding: 0; text-align: left; }
   .cols { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .5rem; }

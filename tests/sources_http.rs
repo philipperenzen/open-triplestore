@@ -1168,6 +1168,149 @@ async fn a_profile_as_the_mappings_shapes_gates_a_run_with_its_base() {
     assert_eq!(detail["shacl"]["nothing_checked"], true, "{txt}");
 }
 
+/// A run is promoted when its gate finds nothing. A gate of which no shape
+/// selects a node of the candidate finds nothing either, profile or not:
+/// shapes that target a class the mapping does not produce. The run's
+/// `shacl` summary then says that nothing was checked, where the run is
+/// created, listed and fetched, instead of reading as a run that passed
+/// validation. A run whose gate checked the candidate carries no such key,
+/// and a run without a gate has no summary at all.
+#[tokio::test]
+async fn a_run_whose_gate_selects_no_node_says_nothing_was_checked() {
+    sources_dir();
+    let (state, token) = admin_state();
+    let app = test_app(state);
+    let db = fresh_sqlite("unchecked");
+    let (st, _, txt) = req(
+        &app,
+        Method::POST,
+        "/api/sources",
+        &token,
+        source_body("unchecked", &db, "env:OTS_TEST_DB_PASSWORD", None),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{txt}");
+
+    // Shapes for a class the mapping never produces, and shapes every
+    // product meets.
+    let bridge_shapes = "urn:test:shapes:bridges";
+    put_turtle(
+        &app,
+        &token,
+        bridge_shapes,
+        r#"@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix ex: <http://example.org/products/ontology#> .
+           <urn:test:BridgeShape> a sh:NodeShape ; sh:targetClass ex:Bridge ;
+             sh:property [ sh:path ex:name ; sh:minCount 1 ] ."#,
+    )
+    .await;
+    let product_shapes = "urn:test:shapes:named-products";
+    put_turtle(
+        &app,
+        &token,
+        product_shapes,
+        r#"@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix ex: <http://example.org/products/ontology#> .
+           <urn:test:NamedProductShape> a sh:NodeShape ; sh:targetClass ex:Product ;
+             sh:property [ sh:path ex:name ; sh:minCount 1 ] ."#,
+    )
+    .await;
+    register_mapping(&app, &token, "bridge-map", "unchecked", Some(bridge_shapes)).await;
+    register_mapping(
+        &app,
+        &token,
+        "product-map",
+        "unchecked",
+        Some(product_shapes),
+    )
+    .await;
+    register_mapping(&app, &token, "plain-map", "unchecked", None).await;
+
+    // ── The gate selects nothing ──
+    let (st, unchecked, txt) = req(
+        &app,
+        Method::POST,
+        "/api/sources/unchecked/runs",
+        &token,
+        json!({ "mapping": "bridge-map", "mode": "full" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{txt}");
+    assert_eq!(unchecked["status"], "succeeded", "{txt}");
+    assert_eq!(unchecked["shacl"]["conforms"], true, "{txt}");
+    assert_eq!(unchecked["shacl"]["violations"], 0, "{txt}");
+    assert_eq!(
+        unchecked["shacl"]["nothing_checked"], true,
+        "no shape selected a node of the candidate: {txt}"
+    );
+    let unchecked_id = unchecked["id"].as_str().unwrap().to_string();
+
+    // ── The gate checks every product ──
+    let (st, checked, txt) = req(
+        &app,
+        Method::POST,
+        "/api/sources/unchecked/runs",
+        &token,
+        json!({ "mapping": "product-map", "mode": "full" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{txt}");
+    assert_eq!(checked["shacl"]["conforms"], true, "{txt}");
+    assert!(
+        checked["shacl"].get("nothing_checked").is_none(),
+        "the key is absent from a run that checked something: {txt}"
+    );
+    let checked_id = checked["id"].as_str().unwrap().to_string();
+
+    // ── No gate: no verdict, and nothing to qualify ──
+    let (st, ungated, txt) = req(
+        &app,
+        Method::POST,
+        "/api/sources/unchecked/runs",
+        &token,
+        json!({ "mapping": "plain-map", "mode": "full" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{txt}");
+    assert!(ungated.get("shacl").is_none(), "{txt}");
+    let ungated_id = ungated["id"].as_str().unwrap().to_string();
+
+    // ── The stored runs say the same, one by one and in the list ──
+    for (id, expected) in [
+        (&unchecked_id, Some(true)),
+        (&checked_id, None),
+        (&ungated_id, None),
+    ] {
+        let (st, run, txt) = req(
+            &app,
+            Method::GET,
+            &format!("/api/runs/{id}"),
+            &token,
+            Value::Null,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{txt}");
+        assert_eq!(run["shacl"]["nothing_checked"].as_bool(), expected, "{txt}");
+    }
+    let (st, runs, txt) = req(
+        &app,
+        Method::GET,
+        "/api/sources/unchecked/runs",
+        &token,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    let runs = runs.as_array().expect("runs");
+    assert_eq!(runs.len(), 3, "{txt}");
+    for run in runs {
+        let flagged = run["shacl"]["nothing_checked"].as_bool();
+        if run["id"] == unchecked_id.as_str() {
+            assert_eq!(flagged, Some(true), "{txt}");
+        } else {
+            assert_eq!(flagged, None, "{txt}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn run_refuses_a_mapping_bound_to_another_source() {
     sources_dir();

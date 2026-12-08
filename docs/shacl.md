@@ -322,12 +322,16 @@ data that conforms. A stored run in which no unit checked a node carries
 (`GET /api/datasets/{id}/validation/history`,
 `POST /api/shacl/validation/latest`), and so does a pipeline run, stored or
 test (`POST /api/shacl/pipelines/{id}/run`, `GET …/runs`,
-`GET …/runs/{run_id}`, `POST /api/shacl/pipelines/latest`). The key is left
-out of a run that checked something. Every page that shows a run's verdict
-(the dataset page, the Validation page, the Studio's overview, pipelines and
-results pages, the import pre-validation and a report in the chat) words such
-a run as "Nothing was checked", not as a pass. These fields are additions:
-`conforms`, `results` and `results_count` are what they were.
+`GET …/runs/{run_id}`, `POST /api/shacl/pipelines/latest`). A
+[datasource run](sources.md#runs) whose gates selected no node says it in its
+`shacl` summary (`shacl.nothing_checked`), and a
+[mapping dry run](sources.md#dry-run) at the top of its answer. The key is
+left out of a run that checked something. Every page that shows a run's
+verdict (the dataset page, the Validation page, the Studio's overview,
+pipelines and results pages, the import pre-validation, a report in the chat
+and the datasource page) words such a run as "Nothing was checked", not as a
+pass. These fields are additions: `conforms`, `results` and `results_count`
+are what they were.
 
 The report RDF the run writes (below) is the W3C form: typed `sh:focusNode`
 and `sh:value` terms (datatype and language kept), `sh:resultPath` as a SHACL

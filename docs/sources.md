@@ -709,7 +709,13 @@ What a run does, in order:
    A pass says only what was looked at. When every gate that applied
    checked nothing (its shapes, for a profile the shapes it restates,
    selected no node of the candidate), the run's `shacl` summary carries
-   `"nothing_checked": true` beside `"conforms": true`.
+   `"nothing_checked": true` beside `"conforms": true`. Shapes whose target
+   classes the mapping does not produce are the plain case. The run is still
+   promoted: a gate refuses on what it finds. The key is absent from a run
+   that checked something and from runs recorded before runs said it, and a
+   run no gate applied to has no `shacl`. The datasource page shows such a
+   run as "Nothing was checked", not as "SHACL clean", and warns instead of
+   announcing a pass when it is run, taken as a snapshot or promoted.
 4. **Swap.** The candidate takes the production role for that datasource in a
    single update, so a reader sees either the old graph or the new one. The
    previous graph is **kept**, demoted, and unregistered from the dataset.
@@ -733,7 +739,7 @@ it is not a run.
 
 | Call | Effect |
 |---|---|
-| `GET /api/sources/:id/runs` | Run history, newest first |
+| `GET /api/sources/:id/runs` | Run history, newest first; `shacl.nothing_checked` as on the run |
 | `GET /api/runs/:id` | One run, including `graph_triples` — what its graph holds *now* |
 | `GET /api/runs/:id/provenance` | The run's PROV-O trail as Turtle |
 | `POST /api/runs/:id/rollback` | Re-point the datasource at the previous graph |
@@ -946,6 +952,31 @@ its constraint. A profile whose own shapes select no node of the sample is
 `nothing_checked`, and a warning says so. A profile whose base the caller
 may not read is left out, never validated without it, with a warning.
 
+Shapes of which no target matches a node of the sample report nothing,
+profile or not, which is not a sample that conforms: a mapping that produces
+`ex:Sensor` subjects, dry-run against shapes that target `ex:Bridge`, has no
+violation because nothing was looked at. When no unit checked a node, the
+response says so as a whole, with `nothing_checked: true` next to
+`report.conforms: true`:
+
+```json
+"nothing_checked": true,
+"report": {
+  "conforms": true, "results_count": 0, "results": [],
+  "units": [
+    { "shapes_graph": "http://example.org/shapes/bridges",
+      "shapes_graphs": ["http://example.org/shapes/bridges"],
+      "role": "base", "focus_nodes": 0, "results_count": 0,
+      "conforms": true, "outcome": "nothing_checked",
+      "note": "no target matched: nothing was checked" }
+  ]
+}
+```
+
+The key is absent when a unit checked something, and when no shapes graph
+applied. The datasource page then shows "Nothing was checked" where it would
+show "conforms".
+
 A report names its shapes, their paths and messages, so a dry run is shaped
 only by graphs its caller may read, whoever named them: the request, or the
 mapping, which a proposer writes too. A named shapes graph must be readable by
@@ -969,7 +1000,7 @@ subject is never a pattern, whatever share of its type it is.
 **The response** carries the classification (`mapping_defects`, `data_issues`,
 each with the shape, path, constraint, message, affected and population
 counts, share and the first focus nodes), the merged validation `report`
-(with its `units`),
+(with its `units`), `nothing_checked` when no unit checked a node,
 `entities` — each subject with its types, its own Turtle and the violations
 that name it — what each triples map contributed (`sampled_rows`,
 `pulled_in_rows`, `triples`), the total `rows` and `triples`, `data_errors` —

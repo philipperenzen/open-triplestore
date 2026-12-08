@@ -3445,6 +3445,7 @@
       "decisions": "Beslissingen",
       "promote": "Promoveren",
       "promoted": "De kandidaat is door de poort en staat in productie",
+      "promotedUnchecked": "In productie, maar er is niets gecontroleerd: geen enkele shape in de shapes-graphs van de schrijfpoort selecteerde een node.",
       "promoteGated": "De schrijfpoort weigert de kandidaat nog steeds — productie is ongewijzigd",
       "reviewCount": "{open} van {total} beoordelingsitems open",
       "reviewQueue": "Beoordelingswachtrij",
