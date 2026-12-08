@@ -23,6 +23,8 @@ use oxigraph::model::{GraphName, NamedNode};
 
 use crate::auth::models::{Dataset, GraphKind};
 use crate::reasoning::identity::IdentityPolicy;
+use crate::shacl::profiles::{self, Unit};
+use crate::shacl_studio::read_scope::ReadScope;
 use crate::store::graph_snapshot::{SnapshotError, SnapshotSource};
 use crate::store::TripleStore;
 
@@ -65,7 +67,13 @@ pub struct Premises {
     pub targets: BTreeSet<String>,
     /// The shape graphs that apply.
     pub shapes: Vec<String>,
-    /// Shape graphs left out because the caller may not read them.
+    /// What `shapes` are validated and compiled as: each graph by itself, a
+    /// requirement profile among them together with its base, as one shapes
+    /// graph ([`crate::shacl::profiles`]). A withheld unit, a profile whose
+    /// base the caller may not read, is neither validated nor compiled.
+    pub units: Vec<Unit>,
+    /// Shape graphs left out because the caller may not read them, and
+    /// profiles left out because they may not read the base.
     pub shapes_withheld: usize,
     /// The materialised entailment graph, when the dataset has one the run
     /// may read.
@@ -95,6 +103,9 @@ impl Premises {
         set.extend(self.model_graphs.iter().cloned());
         set.extend(self.premises.iter().cloned());
         set.extend(self.shapes.iter().cloned());
+        // The base of a profile is read with it, a shape graph of the
+        // dataset or not.
+        set.extend(profiles::graphs_read(&self.units));
         set.into_iter().collect()
     }
 
@@ -142,6 +153,10 @@ pub struct ResolveInput<'a> {
     /// Shape graphs (already resolved and filtered to what the caller reads).
     pub shapes: Vec<String>,
     pub shapes_withheld: usize,
+    /// The dataset's own shapes graphs the caller may read: where the base
+    /// of a requirement profile among `shapes` is looked for, beside the
+    /// graphs of the model version the dataset conforms to.
+    pub shapes_at_hand: Vec<String>,
     /// `scope.graphs`: restrict the dataset graphs seeded.
     pub scope_graphs: Option<&'a [String]>,
 }
@@ -154,6 +169,7 @@ pub fn resolve(input: ResolveInput<'_>) -> Result<Premises, String> {
         dataset,
         shapes,
         shapes_withheld,
+        shapes_at_hand,
         scope_graphs,
     } = input;
     let readable: Option<HashSet<String>> = if user.is_admin() {
@@ -176,6 +192,12 @@ pub fn resolve(input: ResolveInput<'_>) -> Result<Premises, String> {
         shapes_withheld,
         ..Premises::default()
     };
+    // The dataset's graphs the caller may not read, in scope or not.
+    let hidden: HashSet<String> = entries
+        .iter()
+        .map(|e| e.graph_iri.clone())
+        .filter(|g| !may_read(g))
+        .collect();
     for e in entries {
         // Reports and statement-provenance annotations are about the data,
         // not data a rule may read or repair.
@@ -244,6 +266,52 @@ pub fn resolve(input: ResolveInput<'_>) -> Result<Premises, String> {
     out.premises.dedup();
     out.shapes.sort();
     out.shapes.dedup();
+
+    // What is validated and compiled as one. A requirement profile restates
+    // shapes of its base and names no target, so by itself it selects no
+    // node and compiles to no rule: it is read together with its base. The
+    // base is looked for as `POST …/validate` looks for it: among the shape
+    // graphs that apply, the dataset's own shapes graphs and its model
+    // version's graphs; a graph a profile names outside those joins only
+    // when the caller may read it, and a profile whose base they may not
+    // read is left out of the run.
+    let at_hand: Vec<String> = {
+        let mut graphs = out.shapes.clone();
+        for g in shapes_at_hand.iter().chain(&out.model_graphs) {
+            if !graphs.contains(g) {
+                graphs.push(g.clone());
+            }
+        }
+        graphs
+    };
+    let reader = std::cell::OnceCell::new();
+    let may_read_named = |g: &str| -> bool {
+        if hidden.contains(g) {
+            return false;
+        }
+        reader
+            .get_or_init(|| {
+                ReadScope::for_user(&state.auth_db, user)
+                    .map_err(|e| {
+                        tracing::warn!(
+                            "repair of dataset {}: the caller's read scope could not be settled: {e}",
+                            dataset.id
+                        )
+                    })
+                    .ok()
+            })
+            .as_ref()
+            .is_some_and(|r| r.may_read_shapes_graph(state, g))
+    };
+    out.units = profiles::units(
+        &state.store,
+        &out.shapes,
+        &profiles::Scope {
+            graphs: &at_hand,
+            may_read: Some(&may_read_named),
+        },
+    );
+    out.shapes_withheld += out.units.iter().filter(|u| u.withheld).count();
     Ok(out)
 }
 

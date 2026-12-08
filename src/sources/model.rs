@@ -448,6 +448,11 @@ pub struct RunRecord {
     /// `None` when no gate applied.
     pub conforms: Option<bool>,
     pub violations: u64,
+    /// Every gate that applied came out as having checked nothing: its
+    /// shapes selected no node of the candidate graph (for a requirement
+    /// profile, the shapes the profile restates), so `conforms` is true of
+    /// nothing.
+    pub nothing_checked: bool,
     pub error: Option<String>,
     /// The highest watermark this run consumed. The next incremental run
     /// resumes from it, so it is the run's durable cursor.
@@ -523,6 +528,13 @@ pub struct MappingRef {
 pub struct ShaclSummary {
     pub conforms: bool,
     pub violations: u64,
+    /// Present, and `true`, when every gate that applied checked nothing:
+    /// its shapes selected no node of the run's graph (for a requirement
+    /// profile, the shapes the profile restates). `conforms` then says
+    /// nothing about the data. A profile whose base is not found is one way
+    /// there.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nothing_checked: bool,
 }
 
 impl RunResponse {
@@ -560,6 +572,7 @@ impl From<&RunRecord> for RunResponse {
             shacl: r.conforms.map(|conforms| ShaclSummary {
                 conforms,
                 violations: r.violations,
+                nothing_checked: r.nothing_checked,
             }),
             error: r.error.clone(),
             watermark: r.watermark.clone(),

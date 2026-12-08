@@ -177,8 +177,24 @@ pub(crate) fn prepare_job(
 
     // Shapes: an explicit graph the caller may read, else the dataset's
     // own (resolved as for /validate and /infer), less the private graphs
-    // of other datasets the caller may not read.
-    let (shapes, shapes_withheld) =
+    // of other datasets the caller may not read. Under an explicit graph the
+    // dataset's own stay where its base is looked for when it is a
+    // requirement profile.
+    let own_shapes = || -> Result<(Vec<String>, usize), ApiErr> {
+        let all = crate::server::routes::resolve_shapes_graphs(
+            crate::server::routes::dataset_shapes_sources(state, &dataset),
+        );
+        let withheld =
+            crate::auth::acl::withheld_private_graphs(&state.auth_db, Some(user)).map_err(e500)?;
+        let kept: Vec<String> = all
+            .iter()
+            .filter(|g| !withheld.contains(*g))
+            .cloned()
+            .collect();
+        let n = all.len() - kept.len();
+        Ok((kept, n))
+    };
+    let (shapes, shapes_withheld, shapes_at_hand) =
         match req.shapes_graph.as_deref().filter(|s| !s.trim().is_empty()) {
             Some(iri) => {
                 check_iri(iri, "shapes_graph")?;
@@ -188,22 +204,14 @@ pub(crate) fn prepare_job(
                         format!("Read access denied for shapes graph <{iri}>"),
                     ));
                 }
-                (vec![iri.to_string()], 0)
+                // Not knowing the dataset's own only narrows where a base is
+                // looked for; it does not fail a run that names its shapes.
+                let at_hand = own_shapes().map(|(kept, _)| kept).unwrap_or_default();
+                (vec![iri.to_string()], 0, at_hand)
             }
             None => {
-                let all = crate::server::routes::resolve_shapes_graphs(
-                    crate::server::routes::dataset_shapes_sources(state, &dataset),
-                );
-                let withheld =
-                    crate::auth::acl::withheld_private_graphs(&state.auth_db, Some(user))
-                        .map_err(e500)?;
-                let kept: Vec<String> = all
-                    .iter()
-                    .filter(|g| !withheld.contains(*g))
-                    .cloned()
-                    .collect();
-                let n = all.len() - kept.len();
-                (kept, n)
+                let (kept, n) = own_shapes()?;
+                (kept.clone(), n, kept)
             }
         };
     let needs_shapes = heuristic.is_none() && req.rules.is_empty() && req.derive.from_shapes;
@@ -266,6 +274,7 @@ pub(crate) fn prepare_job(
         dataset: &dataset,
         shapes,
         shapes_withheld,
+        shapes_at_hand,
         scope_graphs: req.scope.graphs.as_deref(),
     })
     .map_err(e500)?;

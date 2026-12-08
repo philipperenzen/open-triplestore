@@ -304,6 +304,40 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **A requirement profile is read with its base in datasource dry-runs,
+  datasource runs and repair too.** These three validated one shapes graph at
+  a time, so a requirement profile used there was checked without its base,
+  selected no focus node and passed having checked nothing. They now resolve
+  validation units the way `POST /api/datasets/{id}/validate` does: a profile
+  is one shapes graph with its base, and a base the caller may not read is
+  not read on their behalf.
+  `POST /api/sources/{id}/dry-run` validates the sample against a profile
+  and its base as one; `shapes_graphs` lists the base's graphs too, the
+  report carries `units` and `shapes_graph` on every result, and `warnings`
+  says when a profile's shapes select no node of the sample or when its base
+  is not the caller's to read (that profile is then left out).
+  A datasource run, and the promotion of a kept candidate, validate the
+  mapping's own shapes graph as a unit, looking for the base among the graphs
+  and shapes graphs of the dataset the run feeds, the model version that
+  dataset conforms to and the graphs the profile names, as far as whoever
+  started the run may read them; a profile whose base they may not read
+  fails the run, as any gate that cannot be evaluated does. A run's `shacl`
+  summary gains `nothing_checked: true` when every gate that applied came
+  out as having checked nothing (its shapes, for a profile the shapes it
+  restates, selected no node of the candidate), so a pass that checked
+  nothing no longer reads as a pass, and the 422 of a refusal carries
+  `report.units`.
+  `POST /api/datasets/{id}/repair` validates the sandbox a unit at a time
+  (`validation.units`, `shapes_graph` on the residual results) and compiles a
+  profile with its base, so what the profile requires is repaired where a
+  rule can supply it: compiled by itself a profile has no target and yielded
+  no rule. A value a profile asks for has to satisfy what the base says of
+  the same path, so a missing value the base types as a literal stays
+  report-only instead of being filled with a minted IRI. A profile whose base
+  the caller may not read is neither validated nor compiled; the proposal is
+  `partial` and counts it under `withheld.shapes`. Without profiles the three
+  paths behave as before; the new fields are additive. See
+  [SHACL](docs/shacl.md#where-the-base-is-looked-for).
 - **A pipeline run that checked nothing is no longer shown as a pass.** A run
   of a Studio pipeline in which no shape selected a node (a requirement
   profile composed without its base, shapes whose target classes the data does
@@ -321,10 +355,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The key is absent from a run that checked something, which is shown as
   before. A pipeline that runs on write now validates in full after a run
   that checked nothing: merging the next write into that report produced one
-  without units, which read as a pass. Not covered: a source run or dry run
-  validates one shapes graph at a time and reports neither units nor the
-  flag, and a report read as RDF (in the chat, a query over a report graph)
-  carries no units. See [SHACL](docs/shacl.md#pipelines--targets).
+  without units, which read as a pass. Not covered: the datasource run and
+  dry-run pages do not show it yet (their API reports units and the flag, see
+  the entry above), and a report read as RDF (in the chat, a query over a
+  report graph) carries no units. See [SHACL](docs/shacl.md#pipelines--targets).
 - **A seed bundle's model of several graphs is served, hashed and deleted
   whole.** The seeder recorded the first graph of a `[[data_models]]` version
   as its base graph and the others as its sub-graphs, but the version download,
@@ -578,6 +612,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   retention checklist.
 
 ### Security
+- **`serde_json` 1.0.157 for two published advisories.** `serde_json` before
+  1.0.157 had two flaws around its `RawValue` type, which this build compiles
+  in through `axum`. RUSTSEC-2026-0650: a crafted JSON document could get
+  past the parser's nesting limit and exhaust the stack while it was read
+  into a `serde_json::Value`. The server reads JSON request bodies into that
+  type, so a request could reach it. RUSTSEC-2026-0649: a `RawValue` read out
+  of a JSON map could end up holding text that is not one valid JSON value.
+  The server's own code does not use `RawValue`. The lockfile changes for
+  this package only, from 1.0.154 to 1.0.157.
 - **Frontend dependency: DOMPurify 3.5.0.** With `SAFE_FOR_TEMPLATES`,
   DOMPurify up to 3.4.18 could return markup in which a template expression
   reassembles, through a nested `<form>`, when the sanitized output is parsed

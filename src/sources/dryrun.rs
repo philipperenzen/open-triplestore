@@ -36,7 +36,10 @@ use utoipa::ToSchema;
 use crate::auth::middleware::AuthenticatedUser;
 use crate::rml::sample::{execute_sample, SampleSpec, SampledMap, MAX_SAMPLE_ROWS};
 use crate::server::AppState;
-use crate::shacl::report::{Severity, ValidationReport, ValidationResult};
+use crate::shacl::profiles::{self, Unit};
+use crate::shacl::report::{
+    Severity, UnitOutcome, UnitRole, ValidationReport, ValidationResult, ValidationUnit,
+};
 use crate::shacl_studio::read_scope::ReadScope;
 use crate::store::{escape_sparql_iri, TripleStore};
 
@@ -164,6 +167,12 @@ pub struct ReportSummary {
     pub conforms: bool,
     pub results_count: usize,
     pub results: Vec<ValidationResult>,
+    /// What was validated as one, and how each came out: a shapes graph by
+    /// itself, a requirement profile together with its base
+    /// ([`crate::shacl::profiles`]). A unit whose shapes selected no node of
+    /// the sample is `nothing_checked`, not `conforms`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<ValidationUnit>,
 }
 
 /// One kind of violation, with how much of its type it covers.
@@ -217,6 +226,8 @@ pub struct DryRunResponse {
     pub rows: u64,
     pub triples: u64,
     pub maps: Vec<SampledMap>,
+    /// The shapes graphs the sample was validated against: those that apply
+    /// and, for a requirement profile among them, the graphs of its base.
     pub shapes_graphs: Vec<String>,
     /// Absent when no shapes graph applied — then nothing was validated,
     /// and the classification is empty for that reason, not because the
@@ -602,6 +613,100 @@ fn may_read_shapes_graph(state: &AppState, user: &AuthenticatedUser, graph_iri: 
     reader.may_read_shapes_graph(state, graph_iri)
 }
 
+/// What the sample is validated as: each applying shapes graph by itself, a
+/// requirement profile among them together with its base
+/// ([`crate::shacl::profiles`]). A profile restates shapes of its base and
+/// names no target, so by itself it selects no node and the sample would
+/// read as conforming.
+///
+/// The base is what the profile names or restates among `shapes_graphs`, or
+/// a graph it names that the caller may read by the rule [`shapes_for`]
+/// applies. A profile whose base they may not read is not validated at all,
+/// never without its base: its unit comes back withheld, with a warning.
+fn units_for(
+    state: &AppState,
+    user: &AuthenticatedUser,
+    shapes_graphs: &[String],
+    warnings: &mut Vec<String>,
+) -> Vec<Unit> {
+    let reader = std::cell::OnceCell::new();
+    let may_read = |g: &str| -> bool {
+        reader
+            .get_or_init(|| {
+                ReadScope::for_user(&state.auth_db, user)
+                    .map_err(|e| {
+                        tracing::warn!("dry run: the caller's read scope could not be settled: {e}")
+                    })
+                    .ok()
+            })
+            .as_ref()
+            .is_some_and(|r| r.may_read_shapes_graph(state, g))
+    };
+    let units = profiles::units(
+        &state.store,
+        shapes_graphs,
+        &profiles::Scope {
+            graphs: shapes_graphs,
+            may_read: Some(&may_read),
+        },
+    );
+    for unit in units.iter().filter(|u| u.withheld) {
+        warnings.push(format!(
+            "shapes graph <{}> is a profile of a shapes graph you may not read; nothing validated \
+             against it",
+            unit.graph
+        ));
+    }
+    units
+}
+
+/// Validate the sample against `units` and merge the reports
+/// ([`profiles::validate_units`]). A unit that cannot be evaluated is left
+/// out with a warning and the others still run. `None` when nothing ran.
+fn validate_sample(
+    store: &TripleStore,
+    units: &[Unit],
+    data: &[String],
+    warnings: &mut Vec<String>,
+) -> Option<ValidationReport> {
+    if units.iter().all(|u| u.withheld) {
+        return None;
+    }
+    let failed = match profiles::validate_units(store, units, data, None) {
+        Ok(report) => return Some(report),
+        Err(e) => e,
+    };
+    // One of them cannot be evaluated: find which, and run the rest.
+    let mut evaluable: Vec<Unit> = Vec::with_capacity(units.len());
+    for unit in units {
+        if unit.withheld {
+            evaluable.push(unit.clone());
+            continue;
+        }
+        match crate::shacl::engine::validate_union(store, &unit.graphs, data, None) {
+            Ok(_) => evaluable.push(unit.clone()),
+            Err(e) => warnings.push(format!(
+                "shapes graph <{}> could not be evaluated: {e}",
+                unit.graph
+            )),
+        }
+    }
+    if evaluable.len() == units.len() {
+        warnings.push(format!("the shapes could not be evaluated: {failed}"));
+        return None;
+    }
+    if evaluable.iter().all(|u| u.withheld) {
+        return None;
+    }
+    match profiles::validate_units(store, &evaluable, data, None) {
+        Ok(report) => Some(report),
+        Err(e) => {
+            warnings.push(format!("the shapes could not be evaluated: {e}"));
+            None
+        }
+    }
+}
+
 // ───────────────────────────── Handler ─────────────────────────────
 
 /// `POST /api/sources/:id/dry-run`
@@ -629,14 +734,21 @@ pub async fn dry_run(
         .clamp(1, MAX_SAMPLE_ROWS);
     let chosen = choose(&state, &source, &body)?;
     let mut warnings = Vec::new();
-    let shapes_graphs = shapes_for(&state, &user, &body, chosen.record.as_ref(), &mut warnings);
-    if shapes_graphs.is_empty() {
+    let applying = shapes_for(&state, &user, &body, chosen.record.as_ref(), &mut warnings);
+    if applying.is_empty() {
         warnings.push(
             "no shapes graph applies: name one in 'shapes_graph', or register the mapping with a \
              shapes graph or a model version"
                 .to_string(),
         );
     }
+    let units = units_for(&state, &user, &applying, &mut warnings);
+    // Every shapes graph the sample is validated against, the bases of the
+    // profiles among them included; not a profile that is withheld.
+    let shapes_graphs = {
+        let run: Vec<Unit> = units.iter().filter(|u| !u.withheld).cloned().collect();
+        profiles::graphs_read(&run)
+    };
 
     sweep(&state.store);
     let dry_id = uuid::Uuid::new_v4().to_string();
@@ -696,24 +808,16 @@ pub async fn dry_run(
     // ── Validate, then classify ──
     let (gates, _) = super::gates::load(&state.store);
     let data = vec![graph.clone()];
-    let mut report: Option<ValidationReport> = None;
-    for shapes in &shapes_graphs {
-        match crate::shacl::engine::validate(&state.store, shapes, &data) {
-            Ok(r) => {
-                let merged = report.take().map_or_else(
-                    || r.clone(),
-                    |mut m| {
-                        m.conforms &= r.conforms;
-                        m.results_count += r.results_count;
-                        m.results.extend(r.results.iter().cloned());
-                        m
-                    },
-                );
-                report = Some(merged);
-            }
-            Err(e) => warnings.push(format!(
-                "shapes graph <{shapes}> could not be evaluated: {e}"
-            )),
+    let report = validate_sample(&state.store, &units, &data, &mut warnings);
+    // A profile that selected no node of the sample reports nothing, and
+    // that is not the sample conforming to it.
+    for unit in report.iter().flat_map(|r| r.units.iter()) {
+        if unit.role == UnitRole::Profile && unit.outcome == UnitOutcome::NothingChecked {
+            warnings.push(format!(
+                "shapes graph <{}> is a profile whose shapes select no node of the sample; \
+                 nothing was checked against it",
+                unit.shapes_graph
+            ));
         }
     }
     let results: Vec<ValidationResult> = report
@@ -745,6 +849,7 @@ pub async fn dry_run(
             conforms: r.conforms,
             results_count: r.results_count,
             results: r.results,
+            units: r.units,
         }),
         classification,
         entities,

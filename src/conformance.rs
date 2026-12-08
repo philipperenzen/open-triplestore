@@ -270,19 +270,29 @@ pub fn model_graphs_for_dataset(
 /// the dataset-graph read set never contains them; this is the registry's own
 /// visibility rule (public, or owned by the caller / their organisation).
 pub fn model_graph_readable(state: &AppState, user_id: Option<&str>, iri: &str) -> bool {
-    let base = state.base_url.trim_end_matches('/');
+    model_graph_readable_in(&state.store, &state.auth_db, &state.base_url, user_id, iri)
+}
+
+/// [`model_graph_readable`], for a caller that holds no `AppState`: a
+/// datasource run.
+pub fn model_graph_readable_in(
+    store: &crate::store::TripleStore,
+    auth_db: &crate::auth::db::AuthDb,
+    base_url: &str,
+    user_id: Option<&str>,
+    iri: &str,
+) -> bool {
+    let base = base_url.trim_end_matches('/');
     let Some(rest) = iri.strip_prefix(&format!("{base}/data-model/")) else {
         return false;
     };
     let Some(model_id) = rest.split('/').next().filter(|s| !s.is_empty()) else {
         return false;
     };
-    let Some(model) = crate::data_models::registry::get_data_model(&state.store, base, model_id)
-    else {
+    let Some(model) = crate::data_models::registry::get_data_model(store, base, model_id) else {
         return false;
     };
-    state
-        .auth_db
+    auth_db
         .can_access_ontology(
             user_id,
             model.is_public,

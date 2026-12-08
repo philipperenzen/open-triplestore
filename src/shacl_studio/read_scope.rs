@@ -126,16 +126,34 @@ impl ReadScope {
     /// that they may not read, whatever else serves it. A graph registered
     /// nowhere and served by nothing is an admin's.
     pub fn may_read_shapes_graph(&self, state: &crate::server::AppState, graph_iri: &str) -> bool {
+        self.may_read_shapes_graph_in(&state.store, &state.auth_db, &state.base_url, graph_iri)
+    }
+
+    /// [`Self::may_read_shapes_graph`], for a caller that holds no
+    /// `AppState`: a datasource run.
+    pub fn may_read_shapes_graph_in(
+        &self,
+        store: &TripleStore,
+        auth_db: &AuthDb,
+        base_url: &str,
+        graph_iri: &str,
+    ) -> bool {
         if self.withholds(graph_iri) {
             return false;
         }
         self.may_read_graph(graph_iri)
-            || ShaclStudioStore::new(state.auth_db.pool())
+            || ShaclStudioStore::new(auth_db.pool())
                 .get_shape_graph_by_iri(graph_iri)
                 .ok()
                 .flatten()
                 .is_some_and(|set| self.may_read_set(&set))
-            || crate::conformance::model_graph_readable(state, self.user_id.as_deref(), graph_iri)
+            || crate::conformance::model_graph_readable_in(
+                store,
+                auth_db,
+                base_url,
+                self.user_id.as_deref(),
+                graph_iri,
+            )
     }
 
     /// Whether `graph_iri` is a graph some dataset holds as private that the

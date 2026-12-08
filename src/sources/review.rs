@@ -1037,6 +1037,7 @@ pub async fn promote_run(
                     "conforms": report.conforms,
                     "results_count": report.results_count,
                     "results": report.results,
+                    "units": report.units,
                 },
             })),
         )

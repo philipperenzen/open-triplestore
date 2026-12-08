@@ -20,7 +20,7 @@ use super::chase::{ChaseOutcome, Derivation};
 use super::compile::ReportOnly;
 use super::rules::{Confidence, PreparedRule, RuleSpec};
 use super::stratify::Strata;
-use crate::shacl::report::{Severity, ValidationReport, ValidationResult};
+use crate::shacl::report::{Severity, ValidationReport, ValidationResult, ValidationUnit};
 
 /// The engine name and version in `H engine`.
 pub const ENGINE: &str = "ots-chase/0.1";
@@ -82,6 +82,12 @@ impl SeverityCounts {
 pub struct Validation {
     pub before: SeverityCounts,
     pub after: SeverityCounts,
+    /// How each validation unit came out after the repair: a shapes graph by
+    /// itself, a requirement profile together with its base. A unit whose
+    /// shapes selected no node says that nothing was checked, and a profile
+    /// whose base the caller may not read that it was withheld.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<ValidationUnit>,
     pub residual: Vec<ValidationResult>,
     pub residual_total: usize,
 }
