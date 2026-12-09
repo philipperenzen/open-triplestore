@@ -1082,6 +1082,7 @@ async fn a_profile_is_dry_run_together_with_its_base() {
     assert_eq!(units[0]["title"], "Asset list", "{txt}");
     assert_eq!(units[0]["focus_nodes"], 3, "{txt}");
     assert_eq!(units[0]["outcome"], "does_not_conform", "{txt}");
+    assert!(v.get("nothing_checked").is_none(), "{txt}");
     // Every bridge of the sample misses its name: the mapping's fault.
     assert!(
         !v["classification"]["mapping_defects"]
@@ -1105,6 +1106,10 @@ async fn a_profile_is_dry_run_together_with_its_base() {
     assert_eq!(v["report"]["units"][0]["outcome"], "conforms", "{txt}");
     assert_eq!(v["report"]["units"][0]["focus_nodes"], 3, "{txt}");
     assert!(!txt.contains("select no node"), "{txt}");
+    assert!(
+        v.get("nothing_checked").is_none(),
+        "the key is absent from a dry run that checked something: {txt}"
+    );
 
     // A profile that restates the sensor's shape only: the sample holds no
     // sensor, so it checked nothing, and the dry run says so rather than
@@ -1124,6 +1129,10 @@ async fn a_profile_is_dry_run_together_with_its_base() {
     assert_eq!(unit["role"], "profile", "{txt}");
     assert_eq!(unit["focus_nodes"], 0, "{txt}");
     assert_eq!(unit["outcome"], "nothing_checked", "{txt}");
+    assert_eq!(
+        v["nothing_checked"], true,
+        "the answer says it as a whole: {txt}"
+    );
     let warnings = v["warnings"].as_array().expect("warnings");
     assert!(
         warnings.iter().any(|w| {
@@ -1197,4 +1206,121 @@ async fn a_profile_whose_base_the_caller_may_not_read_shapes_no_dry_run() {
         "the admin's dry run: {txt}"
     );
     assert_eq!(v["report"]["results_count"], 6, "{txt}");
+}
+
+/// Shapes of which no target matches a node of the sample report nothing,
+/// profile or not. The dry run says so at the top of the answer
+/// (`nothing_checked`) as well as per unit, instead of reading as a sample
+/// that conforms. A dry run whose shapes selected something carries no such
+/// key, and neither does one that validated against no shapes graph.
+#[tokio::test]
+async fn a_dry_run_whose_shapes_select_no_node_says_nothing_was_checked() {
+    sources_dir();
+    let (state, token) = admin_state();
+    let app = test_app(state);
+    let db = fresh_sqlite("unchecked", false);
+    register_source(&app, &token, "unchecked", &db).await;
+    put_turtle(&app, &token, SHAPES_GRAPH, SHAPES).await;
+    // Shapes for a class the mapping never produces.
+    const BRIDGE_SHAPES_GRAPH: &str = "urn:shapes:dryrun-bridges";
+    put_turtle(
+        &app,
+        &token,
+        BRIDGE_SHAPES_GRAPH,
+        r#"@prefix sh: <http://www.w3.org/ns/shacl#> .
+           @prefix ex: <http://example.org/products/ontology#> .
+           ex:BridgeShape a sh:NodeShape ; sh:targetClass ex:Bridge ;
+             sh:property [ sh:path ex:name ; sh:minCount 1 ] ."#,
+    )
+    .await;
+    let sound = mapping_for("unchecked", "xsd:decimal");
+
+    // ── Shapes that select nothing ──
+    let (st, v, txt) = dry_run(
+        &app,
+        &token,
+        "unchecked",
+        json!({ "rml": sound, "shapes_graph": BRIDGE_SHAPES_GRAPH }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(v["shapes_graphs"], json!([BRIDGE_SHAPES_GRAPH]), "{txt}");
+    assert!(
+        v["triples"].as_u64().unwrap() > 0,
+        "a sample was made: {txt}"
+    );
+    assert_eq!(v["report"]["conforms"], true, "{txt}");
+    assert_eq!(v["report"]["results_count"], 0, "{txt}");
+    assert_eq!(
+        v["nothing_checked"], true,
+        "no shape selected a node of the sample: {txt}"
+    );
+    let units = v["report"]["units"].as_array().expect("units");
+    assert_eq!(units.len(), 1, "{txt}");
+    assert_eq!(units[0]["shapes_graph"], BRIDGE_SHAPES_GRAPH, "{txt}");
+    assert_eq!(units[0]["role"], "base", "{txt}");
+    assert_eq!(units[0]["focus_nodes"], 0, "{txt}");
+    assert_eq!(units[0]["outcome"], "nothing_checked", "{txt}");
+    assert!(
+        units[0]["note"]
+            .as_str()
+            .is_some_and(|n| n.contains("nothing was checked")),
+        "{txt}"
+    );
+
+    // ── Shapes that select the sample's products, which conform ──
+    let (st, v, txt) = dry_run(
+        &app,
+        &token,
+        "unchecked",
+        json!({ "rml": sound, "shapes_graph": SHAPES_GRAPH }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(v["report"]["conforms"], true, "{txt}");
+    assert!(
+        v.get("nothing_checked").is_none(),
+        "the key is absent from a dry run that checked something: {txt}"
+    );
+    let units = v["report"]["units"].as_array().expect("units");
+    assert_eq!(units.len(), 1, "{txt}");
+    assert_eq!(units[0]["focus_nodes"], 3, "three products: {txt}");
+    assert_eq!(units[0]["outcome"], "conforms", "{txt}");
+    assert!(units[0].get("note").is_none(), "{txt}");
+
+    // ── A sample that does not conform was checked ──
+    let (st, v, txt) = dry_run(
+        &app,
+        &token,
+        "unchecked",
+        json!({
+            "rml": mapping_for("unchecked", "xsd:string"),
+            "shapes_graph": SHAPES_GRAPH,
+        }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert_eq!(v["report"]["conforms"], false, "{txt}");
+    assert!(v.get("nothing_checked").is_none(), "{txt}");
+    let units = v["report"]["units"].as_array().expect("units");
+    assert_eq!(units[0]["outcome"], "does_not_conform", "{txt}");
+    assert_eq!(
+        units[0]["results_count"], v["report"]["results_count"],
+        "{txt}"
+    );
+    assert!(
+        v["report"]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["shapes_graph"] == SHAPES_GRAPH),
+        "each result names the shapes graph that states its constraint: {txt}"
+    );
+
+    // ── No shapes graph at all: nothing was validated, which the absent
+    //    report says; the flag is about a validation that ran ──
+    let (st, v, txt) = dry_run(&app, &token, "unchecked", json!({ "rml": sound })).await;
+    assert_eq!(st, StatusCode::OK, "{txt}");
+    assert!(v.get("report").is_none(), "{txt}");
+    assert!(v.get("nothing_checked").is_none(), "{txt}");
 }

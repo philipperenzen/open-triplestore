@@ -3445,6 +3445,7 @@
       "decisions": "Decisions",
       "promote": "Promote",
       "promoted": "The candidate passed the gate and is in production",
+      "promotedUnchecked": "In production, but nothing was checked: no shape of the write gate's shapes graphs selected a node.",
       "promoteGated": "The write gate still refuses the candidate — production is unchanged",
       "reviewCount": "{open} of {total} review items open",
       "reviewQueue": "Review queue",

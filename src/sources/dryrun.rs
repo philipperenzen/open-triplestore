@@ -234,6 +234,13 @@ pub struct DryRunResponse {
     /// sample conforms.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<ReportSummary>,
+    /// Present, and `true`, when the sample was validated and no unit of the
+    /// report checked a node: the shapes selected nothing of the sample (for
+    /// a requirement profile, the shapes the profile restates), so
+    /// `report.conforms` says nothing about it. Absent when a unit checked
+    /// something and when no shapes graph applied.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nothing_checked: bool,
     pub classification: Classification,
     pub entities: Vec<Entity>,
     pub warnings: Vec<String>,
@@ -820,6 +827,8 @@ pub async fn dry_run(
             ));
         }
     }
+    // The same holds of the report as a whole when no unit checked a node.
+    let nothing_checked = report.as_ref().is_some_and(|r| r.nothing_checked());
     let results: Vec<ValidationResult> = report
         .as_ref()
         .map(|r| r.results.clone())
@@ -851,6 +860,7 @@ pub async fn dry_run(
             results: r.results,
             units: r.units,
         }),
+        nothing_checked,
         classification,
         entities,
         warnings,

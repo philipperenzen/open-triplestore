@@ -3797,7 +3797,10 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                 o(
                     "Sources",
                     "Run history",
-                    "Runs for this datasource, newest first.",
+                    "Runs for this datasource, newest first. A run whose gates selected no node \
+                     of its graph carries `shacl.nothing_checked: true` next to \
+                     `shacl.conforms: true` (see Start a run); the key is absent otherwise, and on \
+                     runs recorded before runs said it.",
                     vec![],
                     vec![("200", "Array of runs"), ("404", "Not found")],
                     true,
@@ -3817,7 +3820,17 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                      serves it, with no mapping involved; a snapshot run carries no `mapping`. \
                      `on_data_error` decides what a row value that cannot become its term does \
                      (R2RML §4.3): `abort` (default) fails the run and names the offending rows; \
-                     `skip` leaves those terms out and reports the rows as `data_errors` on the run.",
+                     `skip` leaves those terms out and reports the rows as `data_errors` on the run. \
+                     A mapping's shapes graph that is a requirement profile is validated together \
+                     with its base. A gate of which no shape selects a node of the candidate \
+                     (shapes whose target classes the mapping does not produce, a profile that \
+                     restates shapes of classes the mapping does not produce) finds nothing and \
+                     passes. \
+                     When that holds for every gate that applied, the run's `shacl` summary \
+                     carries `nothing_checked: true` next to `conforms: true`: the run was \
+                     promoted without being checked, which is not a pass. The key is absent from \
+                     a run that checked something; a run no gate applied to has no `shacl`. The \
+                     `report` of a refusal (422) lists the `units` it validated.",
                     vec![],
                     vec![
                         ("201", "The run"),
@@ -3916,7 +3929,7 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
             vec![], vec![("200", "The gates as they now stand"), ("400", "A value that cannot be applied"), ("422", "An unknown field")], true)),
     ]);
     mount(paths, "/api/sources/:id/dry-run", vec![
-        (M::Post, o("Sources", "Dry-run a mapping on a sample", "Materialises a sample into a scratch graph `urn:dryrun:<id>` (kept for `OTS_DRYRUN_TTL_SECS`, default fifteen minutes), validates it and classifies every violation. The mapping is named in exactly one of `mapping` (id or IRI, with optional `version`), `mapping_graph` (a version graph), `rml` or `yarrrml` (unregistered — what the proposer sends before it writes a proposal). `sample_size` rows (default 20, at most 1 000) are taken from each triples map, or from those reading `table` / listed in `triples_maps`; every row a sampled row references through `rr:parentTriplesMap` is pulled in as well, so a one-row preview of a child table does not fake an `sh:class` violation. Shapes come from `shapes_graph`, else the registered mapping's, else the model version's (`model` + `model_version`). A violation hitting at least `systematic_share` of a type's subjects over at least `systematic_min_subjects` of them is a **mapping defect**; anything sparser is a **data issue**. Returns per-entity Turtle with each entity's violations, the classification, the report, the produced triple count and what each triples map contributed. Nothing is registered, promoted or published.",
+        (M::Post, o("Sources", "Dry-run a mapping on a sample", "Materialises a sample into a scratch graph `urn:dryrun:<id>` (kept for `OTS_DRYRUN_TTL_SECS`, default fifteen minutes), validates it and classifies every violation. The mapping is named in exactly one of `mapping` (id or IRI, with optional `version`), `mapping_graph` (a version graph), `rml` or `yarrrml` (unregistered — what the proposer sends before it writes a proposal). `sample_size` rows (default 20, at most 1 000) are taken from each triples map, or from those reading `table` / listed in `triples_maps`; every row a sampled row references through `rr:parentTriplesMap` is pulled in as well, so a one-row preview of a child table does not fake an `sh:class` violation. Shapes come from `shapes_graph`, else the registered mapping's, else the model version's (`model` + `model_version`). A violation hitting at least `systematic_share` of a type's subjects over at least `systematic_min_subjects` of them is a **mapping defect**; anything sparser is a **data issue**. Returns per-entity Turtle with each entity's violations, the classification, the report, the produced triple count and what each triples map contributed. A requirement profile among the shapes graphs is validated together with its base, as one unit. `report.units` has one entry per unit (a shapes graph by itself, or a profile with its base), with the `focus_nodes` its shapes selected and its `outcome` (`conforms`, `does_not_conform`, `nothing_checked` or `withheld`), and each result names the `shapes_graph` that states its constraint. Shapes of which no target matches a node of the sample report nothing, and that is not a sample that conforms: when no unit checked a node the response carries `nothing_checked: true` next to `report.conforms: true`. The key is absent when a unit checked something, and when no shapes graph applied (there is no `report` then). Nothing is registered, promoted or published.",
             vec![], vec![("200", "The dry-run result"), ("400", "The request names no mapping, two, or a table nothing reads"), ("404", "Datasource or mapping not found"), ("502", "The datasource did not answer"), ("503", "Server overloaded")], true)),
     ]);
     mount(paths, "/api/sources/:id/drift", vec![
@@ -4060,7 +4073,8 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                     "Sources",
                     "Get a run",
                     "One run, including graph_triples — what its graph holds now, which is how a \
-                     caller tells a kept candidate from a collected one.",
+                     caller tells a kept candidate from a collected one. `shacl.nothing_checked` \
+                     is `true` when its gates selected no node of its graph (see Start a run).",
                     vec![],
                     vec![("200", "The run"), ("404", "Not found")],
                     true,
@@ -4166,7 +4180,7 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
             vec![], vec![("200", "`{model, applied: false, values_shared, suggestion}`"), ("404", "Not found"), ("503", "No LLM gateway reachable")], true)),
     ]);
     mount(paths, "/api/runs/:id/promote", vec![
-        (M::Post, o("Sources", "Promote a corrected candidate", "Runs the SHACL write gate again over the run's kept candidate graph as it now stands — after the fixer, a patch or a human edit — and, when it passes, gives it the production role exactly as a passing run would: one pointer swap, the previous graph demoted and kept, LDES members published. Recorded as a `ds:Promotion` activity on the run's PROV trail naming who promoted it; the run's review items are marked `promoted`.",
+        (M::Post, o("Sources", "Promote a corrected candidate", "Runs the SHACL write gate again over the run's kept candidate graph as it now stands — after the fixer, a patch or a human edit — and, when it passes, gives it the production role exactly as a passing run would: one pointer swap, the previous graph demoted and kept, LDES members published. Recorded as a `ds:Promotion` activity on the run's PROV trail naming who promoted it; the run's review items are marked `promoted`. `run.shacl.nothing_checked` is `true` when the gate that let the candidate through selected no node of it, as on a run.",
             vec![], vec![("200", "`{promotion, run, source}`"), ("404", "Not found"), ("409", "The run is in production already, or has no candidate graph"), ("422", "The gate still refuses; the report says why and production is unchanged")], true)),
     ]);
 

@@ -355,10 +355,28 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The key is absent from a run that checked something, which is shown as
   before. A pipeline that runs on write now validates in full after a run
   that checked nothing: merging the next write into that report produced one
-  without units, which read as a pass. Not covered: the datasource run and
-  dry-run pages do not show it yet (their API reports units and the flag, see
-  the entry above), and a report read as RDF (in the chat, a query over a
-  report graph) carries no units. See [SHACL](docs/shacl.md#pipelines--targets).
+  without units, which read as a pass. Not covered: a report read as RDF (in
+  the chat, a query over a report graph) carries no units. See
+  [SHACL](docs/shacl.md#pipelines--targets).
+- **The datasource page says when a run or dry run checked nothing.** A
+  mapping's dry run whose shapes select no node of the sample, and a run whose
+  write gates select no node of the candidate, report no violation: shapes
+  that target a class the mapping does not produce, or a requirement profile
+  that restates shapes of such a class. The datasource page showed the first
+  as "conforms" and the second as "SHACL clean", and a snapshot and the
+  promotion of a corrected candidate announced that it "passed the gate". The
+  page now says "Nothing was checked", in amber, on the dry run, on its round
+  and on the run, and warns instead of announcing a pass after "Run now", a
+  snapshot or a promotion; a dry run or run that checked something, or that
+  no shapes applied to, is shown as before. The page reads the run's
+  `shacl.nothing_checked` and the dry run's `report.units` (both from the
+  entry on datasource dry-runs, runs and repair above). A dry run
+  (`POST /api/sources/{id}/dry-run`) also says it as a whole:
+  `nothing_checked: true` at the top of the answer when no unit checked a
+  node; the key is absent otherwise. The OpenAPI document and the API
+  reference describe both. Such a run still reaches production: a gate
+  refuses on what it finds, and it found nothing. See
+  [SQL sources](docs/sources.md#dry-run).
 - **A seed bundle's model of several graphs is served, hashed and deleted
   whole.** The seeder recorded the first graph of a `[[data_models]]` version
   as its base graph and the others as its sub-graphs, but the version download,
