@@ -100,7 +100,7 @@ describe('browser dialogs', () => {
   it('are not used anywhere in the app', () => {
     const offenders: string[] = [];
     for (const f of sourceFiles(SRC)) {
-      const lines = fs.readFileSync(f, 'utf8').split('\n');
+      const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
       lines.forEach((line, i) => {
         const code = line.replace(/\/\/.*$/, '').replace(/^\s*\*.*$/, '');
         if (/(^|[^\w.$])(?<!function )(window\.)?(alert|confirm|prompt)\(/.test(code)) {
