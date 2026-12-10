@@ -14,6 +14,7 @@
   //   datasetVisibility  – 'public' | 'members' | 'private' (pre-flight for asset visibility)
   // Events: pathchange(path), select(asset) [pick mode]
   import { withBase, absoluteUrl } from '../../lib/basePath';
+  import { dialogFocus } from '../../lib/actions/dialogFocus.ts';
   import { createEventDispatcher } from 'svelte';
   import { t } from 'svelte-i18n';
   import {
@@ -1121,7 +1122,7 @@
 <!-- ── New-folder modal ──────────────────────────────────────────────────── -->
 {#if newFolderOpen}
   <div class="fb-modal-backdrop" role="presentation" on:click={() => newFolderOpen = false} on:keydown={(e) => e.key === 'Escape' && (newFolderOpen = false)}>
-    <div class="fb-modal" role="dialog" aria-modal="true" aria-label={$t('components.fileBrowser.newFolder')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
+    <div class="fb-modal" role="dialog" use:dialogFocus={{ onClose: () => { newFolderOpen = false; } }} aria-modal="true" aria-label={$t('components.fileBrowser.newFolder')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
       <h3 class="fb-modal-title"><FolderPlus size={15} /> {$t('components.fileBrowser.newFolder')}</h3>
       <p class="fb-modal-sub">{path ? $t('components.fileBrowser.insideFolder', { values: { folder: path } }) : $t('components.fileBrowser.atRoot')}</p>
       <!-- svelte-ignore a11y_autofocus -->
@@ -1146,7 +1147,7 @@
 <!-- ── Rename modal ──────────────────────────────────────────────────────── -->
 {#if renameTarget}
   <div class="fb-modal-backdrop" role="presentation" on:click={() => renameTarget = null} on:keydown={(e) => e.key === 'Escape' && (renameTarget = null)}>
-    <div class="fb-modal" role="dialog" aria-modal="true" aria-label={$t('components.fileBrowser.rename')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
+    <div class="fb-modal" role="dialog" use:dialogFocus={{ onClose: () => { renameTarget = null; } }} aria-modal="true" aria-label={$t('components.fileBrowser.rename')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
       <h3 class="fb-modal-title"><Pencil size={15} /> {$t('components.fileBrowser.rename')}</h3>
       <p class="fb-modal-sub">
         {renameTarget.type === 'file' ? renameTarget.asset.filename : renameTarget.folderPath}
@@ -1172,7 +1173,7 @@
 <!-- ── Move modal (destination picker) ───────────────────────────────────── -->
 {#if moveTarget}
   <div class="fb-modal-backdrop" role="presentation" on:click={() => moveTarget = null} on:keydown={(e) => e.key === 'Escape' && (moveTarget = null)}>
-    <div class="fb-modal" role="dialog" aria-modal="true" aria-label={$t('components.fileBrowser.moveTo')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
+    <div class="fb-modal" role="dialog" use:dialogFocus={{ onClose: () => { moveTarget = null; } }} aria-modal="true" aria-label={$t('components.fileBrowser.moveTo')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
       <h3 class="fb-modal-title"><FolderInput size={15} /> {$t('components.fileBrowser.moveTo')}</h3>
       <p class="fb-modal-sub">
         {moveTarget.assetIds
@@ -1212,7 +1213,7 @@
 <!-- ── Edit metadata modal ───────────────────────────────────────────────── -->
 {#if editingAsset}
   <div class="fb-modal-backdrop" role="presentation" on:click={() => editingAsset = null} on:keydown={(e) => e.key === 'Escape' && (editingAsset = null)}>
-    <div class="fb-modal" role="dialog" aria-modal="true" aria-label={$t('components.fileBrowser.editMetadata')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
+    <div class="fb-modal" role="dialog" use:dialogFocus={{ onClose: () => { editingAsset = null; } }} aria-modal="true" aria-label={$t('components.fileBrowser.editMetadata')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
       <h3 class="fb-modal-title"><FileText size={15} /> {$t('components.fileBrowser.editMetadata')}</h3>
       <p class="fb-modal-sub">{editingAsset.filename} · {formatBytes(editingAsset.size_bytes)}</p>
       <label class="fb-modal-label" for="fb-meta-title">{$t('components.fileBrowser.titleLabel')}</label>

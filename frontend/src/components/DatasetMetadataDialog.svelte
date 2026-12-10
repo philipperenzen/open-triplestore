@@ -1,5 +1,6 @@
 <script>
   import { createEventDispatcher, tick } from 'svelte';
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { t as i18nT } from 'svelte-i18n';
   import { Check, X as XIcon, Loader2, Info, ExternalLink, Tag, Image as ImageIcon, ImagePlus, Trash2, AlertTriangle } from 'lucide-svelte';
   import { LICENSES, LICENSE_CATEGORY_LABEL, findLicense, searchLicenses } from '../lib/vocab/licenses';
@@ -252,7 +253,7 @@
       bind:this={dialogEl}
       on:click|stopPropagation
       on:keydown|stopPropagation={onBackdropKey}
-      role="dialog"
+      role="dialog" use:dialogFocus={{}}
       aria-modal="true"
       aria-label={$i18nT('components.datasetMetadataDialog.dialogTitle')}
       tabindex="-1"

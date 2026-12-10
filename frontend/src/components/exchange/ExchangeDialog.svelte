@@ -3,6 +3,7 @@
   // a scrolling body and a footer slot. Escape and the backdrop close it
   // unless `busy` (a request in flight).
   import { createEventDispatcher, onMount, onDestroy } from 'svelte';
+  import { dialogFocus } from '../../lib/actions/dialogFocus.ts';
   import { t } from 'svelte-i18n';
   import { X as XIcon } from 'lucide-svelte';
   import './exchange.css';
@@ -32,7 +33,7 @@
     bind:this={box}
     on:click|stopPropagation
     on:keydown|stopPropagation={onKey}
-    role="dialog"
+    role="dialog" use:dialogFocus={{}}
     aria-modal="true"
     aria-label={title}
     tabindex="-1"

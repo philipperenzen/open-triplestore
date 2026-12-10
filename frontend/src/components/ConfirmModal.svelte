@@ -1,5 +1,6 @@
 <script>
-  import { createEventDispatcher, onMount, onDestroy } from 'svelte';
+  import { createEventDispatcher } from 'svelte';
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { AlertTriangle, Trash2, Loader2, PenLine } from 'lucide-svelte';
   import { t } from 'svelte-i18n';
 
@@ -43,19 +44,6 @@
     }
   }
 
-  function handleKeydown(e) {
-    if (e.key === 'Escape' && !loading) cancel();
-  }
-
-  let dialogEl;
-  onMount(() => {
-    document.addEventListener('keydown', handleKeydown);
-    // Focus the cancel button so Enter does not accidentally confirm
-    dialogEl?.querySelector('.modal-cancel')?.focus();
-  });
-  onDestroy(() => {
-    document.removeEventListener('keydown', handleKeydown);
-  });
 </script>
 
 <!-- svelte-ignore a11y-click-events-have-key-events -->
@@ -68,10 +56,10 @@
     class="confirm-box"
     on:click|stopPropagation
     role="dialog"
+    use:dialogFocus={{ onClose: cancel, initialFocus: '.modal-cancel' }}
     aria-modal="true"
     aria-labelledby="confirm-title"
     tabindex="-1"
-    bind:this={dialogEl}
   >
     <!-- Icon -->
     <div class="confirm-icon confirm-icon-{confirmVariant}">

@@ -1,5 +1,6 @@
 <script>
   import { withBase } from '../lib/basePath';
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
   import { t } from 'svelte-i18n';
   import { fetchAssetContent, assetMetadata } from '../lib/api.js';
@@ -201,7 +202,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
-<div class="preview-backdrop" bind:this={backdropEl} on:click={onBackdrop} role="dialog" aria-modal="true" tabindex="-1">
+<div class="preview-backdrop" bind:this={backdropEl} on:click={onBackdrop} role="dialog" use:dialogFocus={{}} aria-modal="true" tabindex="-1">
   <div class="preview-modal">
 
     <!-- Header -->

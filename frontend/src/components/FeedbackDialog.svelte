@@ -5,6 +5,7 @@
   // lib/feedback.ts. The draft survives closing the dialog; it is cleared only
   // once a report is sent.
   import { tick, onDestroy } from 'svelte';
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { t } from 'svelte-i18n';
   import { Bug, Lightbulb, HelpCircle, MessageSquare, X, Loader2, CheckCircle2, ShieldAlert, LogIn, CircleAlert, Inbox } from 'lucide-svelte';
   import { submitFeedback, listMyFeedback } from '../lib/api.js';
@@ -124,7 +125,7 @@
     <div
       class="fb-box"
       on:click|stopPropagation
-      role="dialog"
+      role="dialog" use:dialogFocus={{}}
       aria-modal="true"
       aria-labelledby="fb-title"
       tabindex="-1"
