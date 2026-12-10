@@ -11,6 +11,7 @@
  * The same selection is also what the user expects to find again after closing
  * the browser, so the localStorage snapshot lives alongside it.
  */
+import { isLiveVersion } from './versions.js';
 
 export interface ScopeItem {
   type: 'dataset' | 'org';
@@ -24,9 +25,7 @@ export interface RememberedScope {
 }
 
 /** A version selector meaning "whatever is live", i.e. no snapshot pin. */
-const LIVE_SENTINELS = ['', 'live', 'latest', 'current'];
-export const isPinnedVersion = (v: string | undefined | null): boolean =>
-  !!v && !LIVE_SENTINELS.includes(v);
+export const isPinnedVersion = (v: string | undefined | null): boolean => !isLiveVersion(v);
 
 /**
  * Scope (dataset/org) + version params shared by every fetch path.

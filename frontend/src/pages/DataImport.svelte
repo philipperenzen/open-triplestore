@@ -14,6 +14,13 @@
   } from '../lib/api.js';
   import { detectRdfFormat, parseNTriplesToBindings, isValidIri, parseSparqlUpdatePreview, detectContentKindFromText, detectGraphRolesFromContent, detectOntologyInfo } from '../lib/rdf-utils.js';
   import { collectGraphIris, aggregateShapesProbe } from '../lib/shapesProbe.js';
+  import {
+    isQuadFile, fileEffectiveTargets, generateDefaultGraphIri, detectGraphIriFromContent,
+    quadFileHasDefaultGraphTriples, namespaceTargets,
+    foreignQuadTargets as findForeignQuadTargets,
+    mergedQuadTargets as findMergedQuadTargets,
+    namespaceForeignQuadTargets as rehomeForeignQuadTargets,
+  } from '../lib/importPlan.js';
   import SparqlEditorCM from '../components/SparqlEditorCM.svelte';
   import StepIndicator from '../components/StepIndicator.svelte';
   import Select from '../components/Select.svelte';
@@ -279,17 +286,6 @@ INTO GRAPH <http://example.org/import/loaded>`,
   // Semver bump applied when a replace import changes data (patch|minor|major).
   let versionBump = 'patch';
 
-  /** Final write-target graph IRIs for a file (rename map applied for quads). */
-  function fileEffectiveTargets(f) {
-    if (isQuadFile(f.file?.name)) {
-      return (f.detectedGraphIris || []).map((orig) => {
-        const cur = f.graphIriRenameMap?.[orig] ?? orig;
-        return (cur !== orig && isValidIri(cur)) ? cur : orig;
-      });
-    }
-    return f.graphIri ? [f.graphIri] : [];
-  }
-
   /**
    * Does any of this file's target graphs already hold data in the selected
    * dataset? Only then is merge-vs-replace a real choice (and only then can a
@@ -321,44 +317,12 @@ INTO GRAPH <http://example.org/import/loaded>`,
   $: anyReplaceExisting = !useSprarqlUpdate && datasetMode !== 'new'
     && files.some(f => f.replace && fileHasExistingTarget(f, registeredGraphCounts));
 
-  // Quad embedded-graph targets that the server's per-graph write boundary would
-  // still reject (effective target not under the dataset namespace and not already
-  // registered to it). Best-effort: the server's cross-dataset-ownership check
-  // can't be mirrored client-side, so per-file import errors remain the backstop.
-  $: foreignQuadTargets = (() => {
-    if (!selectedDatasetIri) return [];
-    const ns = `${selectedDatasetIri}/`;
-    const out = [];
-    for (const f of files) {
-      if (!isQuadFile(f.file?.name)) continue;
-      for (const orig of (f.detectedGraphIris || [])) {
-        const cur = f.graphIriRenameMap?.[orig] ?? orig;
-        const eff = (cur !== orig && isValidIri(cur)) ? cur : orig;
-        if (!registeredGraphIris.has(eff) && !eff.startsWith(ns)) {
-          out.push({ file: f.file?.name, orig, target: eff });
-        }
-      }
-    }
-    return out;
-  })();
-
-  // Distinct embedded graphs that would collapse into the SAME write target
-  // (silent multi-graph merge). Surfaced as a separate, non-auto-fixable warning.
-  $: mergedQuadTargets = (() => {
-    const byTarget = new Map();
-    for (const f of files) {
-      if (!isQuadFile(f.file?.name)) continue;
-      for (const orig of (f.detectedGraphIris || [])) {
-        const cur = f.graphIriRenameMap?.[orig] ?? orig;
-        const eff = (cur !== orig && isValidIri(cur)) ? cur : orig;
-        if (!byTarget.has(eff)) byTarget.set(eff, new Set());
-        byTarget.get(eff).add(orig);
-      }
-    }
-    return [...byTarget.entries()]
-      .filter(([, origs]) => origs.size > 1)
-      .map(([target, origs]) => ({ target, count: origs.size }));
-  })();
+  // Quad embedded-graph targets the server's per-graph write boundary would still
+  // reject, and distinct embedded graphs that would collapse into the SAME write
+  // target (silent multi-graph merge — a separate, non-auto-fixable warning).
+  // Both rules live in lib/importPlan.ts.
+  $: foreignQuadTargets = findForeignQuadTargets(files, selectedDatasetIri, registeredGraphIris);
+  $: mergedQuadTargets = findMergedQuadTargets(files);
 
   // Service graph registration (shown after successful import)
   let availableServices = [];
@@ -474,164 +438,12 @@ INTO GRAPH <http://example.org/import/loaded>`,
 
   // ── File helpers ────────────────────────────────────────────────────────────
 
-  function detectGraphIriFromContent(filename, content) {
-    const lower = filename.toLowerCase();
-    const iris = new Set();
-    if (lower.endsWith('.nq') || lower.endsWith('.nquads')) {
-      for (const line of content.split('\n').slice(0, 200)) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-        const m = trimmed.match(/<[^>]+>\s+<[^>]+>\s+(?:<[^>]+>|"[^"]*"[^\s]*|\S+)\s+(<[^>]+>)\s*\./);
-        if (m) iris.add(m[1].slice(1, -1));
-      }
-    } else if (lower.endsWith('.trig')) {
-      // Parse @prefix and PREFIX declarations to resolve prefixed names
-      const prefixes = {};
-      for (const m of content.matchAll(/@prefix\s+([a-zA-Z0-9_-]*):\s*<([^>]+)>\s*\./gi))
-        prefixes[m[1]] = m[2];
-      for (const m of content.matchAll(/PREFIX\s+([a-zA-Z0-9_-]*):\s*<([^>]+)>/gi))
-        prefixes[m[1]] = m[2];
-
-      // Full IRI graph names: <...> {
-      for (const m of content.matchAll(/(?:GRAPH\s+)?<([^>]+)>\s*\{/gi)) iris.add(m[1]);
-
-      // Prefixed graph names: prefix:local { (skip if prefix looks like a URL scheme)
-      for (const m of content.matchAll(/(?:GRAPH\s+)?([a-zA-Z][a-zA-Z0-9_-]*):([\w-]*)\s*\{/gi)) {
-        const prefix = m[1];
-        const local = m[2];
-        if (prefixes[prefix] !== undefined) iris.add(prefixes[prefix] + local);
-      }
-    }
-    return [...iris];
-  }
-
-  // Best-effort: does a quad file carry DEFAULT-graph triples (no graph label)?
-  // These have no addressable IRI, so on a dataset-scoped import the server routes
-  // them into the dataset's own default graph. Used only to show an info note.
-  function quadFileHasDefaultGraphTriples(filename, content) {
-    const lower = filename.toLowerCase();
-    if (lower.endsWith('.nq') || lower.endsWith('.nquads')) {
-      for (const line of content.split('\n').slice(0, 200)) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-        // A 4-term quad ends with `<graph> .`; a 3-term default-graph triple does not.
-        const endsWithGraph = /\s<[^>]+>\s*\.\s*$/.test(trimmed);
-        const isStatement = /\.\s*$/.test(trimmed);
-        if (isStatement && !endsWithGraph) return true;
-      }
-      return false;
-    }
-    if (lower.endsWith('.trig')) {
-      // Strip whole `{ … }` graph blocks, then any remaining top-level triple is a
-      // default-graph statement. Misses the rarer unlabelled `{ … }` block form.
-      const topLevel = content.replace(/\{[^}]*\}/g, '');
-      for (const line of topLevel.split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('@')) continue;
-        if (/^(?:PREFIX|BASE)\b/i.test(trimmed)) continue;
-        if (/\.\s*$/.test(trimmed)) return true;
-      }
-      return false;
-    }
-    return false;
-  }
-
-  function graphSlug(filename) {
-    return filename.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').toLowerCase();
-  }
-
-  // Slugify the trailing segment of an IRI (after the last '/' or '#') for use as
-  // a dataset-namespaced graph suffix. Falls back to a generic 'graph' when the
-  // IRI has no usable tail.
-  function slugFromIri(iri) {
-    const tail = String(iri || '').split(/[#/]/).filter(Boolean).pop() || '';
-    const slug = tail.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
-    return slug || 'graph';
-  }
-
-  function isQuadFile(name) {
-    const lower = (name || '').toLowerCase();
-    return lower.endsWith('.nq') || lower.endsWith('.trig');
-  }
-
-  function generateDefaultGraphIri(filename) {
-    return `https://opentriplestore.org/graphs/${graphSlug(filename)}`;
-  }
-
-  // Re-home auto-generated default target graphs under the selected dataset's IRI
-  // namespace ({datasetIri}/{slug}). The server's bulk-import write boundary only
-  // admits graphs registered to the dataset or under this namespace, so an
-  // unqualified default like https://opentriplestore.org/graphs/x would be rejected.
-  //   - Triple files: re-home the auto-default `graphIri` (untouched ⇔
-  //     graphIriAutoDefault). User-edited and content-detected targets are kept.
-  //   - Quad files: re-home each embedded graph's rename target to
-  //     {datasetIri}/{slugFromIri(embedded)}, but only while it is still
-  //     "untouched" (identity or empty) and not already under the namespace.
-  //     User-edited and already-namespaced targets are kept. Idempotent.
-  function namespaceTargets(fileList, datasetIri) {
-    if (!datasetIri) return fileList;
-    const ns = `${datasetIri}/`;
-    return fileList.map((f) => {
-      if (isQuadFile(f.file?.name)) {
-        if (!f.detectedGraphIris?.length) return f;
-        const map = { ...f.graphIriRenameMap };
-        const used = new Set(Object.values(map).filter(Boolean));
-        let changed = false;
-        for (const orig of f.detectedGraphIris) {
-          const cur = map[orig] ?? orig;
-          const untouched = cur === orig || cur === '';
-          const alreadyNamespaced = typeof cur === 'string' && cur.startsWith(ns);
-          if (untouched && !alreadyNamespaced) {
-            let target = `${ns}${slugFromIri(orig)}`;
-            // Disambiguate within-file slug collisions so two distinct embedded
-            // graphs don't silently merge into one target.
-            if (used.has(target)) {
-              let n = 2;
-              while (used.has(`${target}-${n}`)) n++;
-              target = `${target}-${n}`;
-            }
-            map[orig] = target;
-            used.add(target);
-            changed = true;
-          }
-        }
-        return changed ? { ...f, graphIriRenameMap: map } : f;
-      }
-      if (!f.graphIriAutoDefault) return f;
-      return { ...f, graphIri: `${datasetIri}/${graphSlug(f.file?.name || '')}` };
-    });
-  }
-
   // Pre-flight one-click fix: force-re-home every quad embedded graph whose
   // effective write target is still outside the selected dataset (exactly the
-  // entries the banner lists), overriding a user-typed foreign IRI. Uses the same
-  // collision disambiguation as namespaceTargets.
+  // entries the banner lists), overriding a user-typed foreign IRI.
   function namespaceForeignQuadTargets() {
-    const datasetIri = selectedDatasetIri;
-    if (!datasetIri) return;
-    const ns = `${datasetIri}/`;
-    files = files.map((f) => {
-      if (!isQuadFile(f.file?.name) || !f.detectedGraphIris?.length) return f;
-      const map = { ...f.graphIriRenameMap };
-      const used = new Set(Object.values(map).filter(Boolean));
-      let changed = false;
-      for (const orig of f.detectedGraphIris) {
-        const cur = map[orig] ?? orig;
-        const eff = (cur !== orig && isValidIri(cur)) ? cur : orig;
-        if (!registeredGraphIris.has(eff) && !eff.startsWith(ns)) {
-          let target = `${ns}${slugFromIri(orig)}`;
-          if (used.has(target)) {
-            let n = 2;
-            while (used.has(`${target}-${n}`)) n++;
-            target = `${target}-${n}`;
-          }
-          map[orig] = target;
-          used.add(target);
-          changed = true;
-        }
-      }
-      return changed ? { ...f, graphIriRenameMap: map } : f;
-    });
+    if (!selectedDatasetIri) return;
+    files = rehomeForeignQuadTargets(files, selectedDatasetIri, registeredGraphIris);
   }
 
   function addFile(f) {

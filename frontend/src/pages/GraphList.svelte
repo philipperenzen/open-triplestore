@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { browseGraphs, deleteGraph, exportGraph, uploadToGraph, getDataset, getOrganisation, listDatasetGraphs, listDatasets, createDataset, addDatasetGraph, listOrganisations, listDatasetVersions, getDatasetVersion, updateGraphRole } from '../lib/api.js';
+  import { sortVersionsDesc, isLiveVersion } from '../lib/versions.js';
   import { navigate, Link } from '../lib/router/index.js';
   import { formatNumber, shortenIRI, downloadFile, normalizeGraphRole, graphRoleLabel } from '../lib/rdf-utils.js';
   import { probeContentKind } from '../lib/content-kind.js';
@@ -25,19 +26,8 @@
   // snapshot graphs instead of the live ones.
   let version = null;          // null/'' = live
   let versionsList = [];       // available versions for backDatasetId
-  const LIVE_SENTINELS = ['', 'live', 'latest', 'current'];
-  $: versionPinned = !!version && !LIVE_SENTINELS.includes(version);
-  function verParts(v) {
-    return String(v?.version ?? '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
-  }
-  $: sortedVersionsList = versionsList.slice().sort((a, b) => {
-    const pa = verParts(a), pb = verParts(b);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const x = pa[i] ?? 0, y = pb[i] ?? 0;
-      if (x !== y) return y - x;
-    }
-    return 0;
-  });
+  $: versionPinned = !!version && !isLiveVersion(version);
+  $: sortedVersionsList = sortVersionsDesc(versionsList);
   function onPickVersion(v) {
     version = v || null;
     clearSelection();
@@ -234,7 +224,7 @@
       // Compute pinned-ness directly from `version` rather than the reactive
       // `versionPinned`, since loadAll() is called synchronously right after
       // `version` is set (before reactive statements flush).
-      const pinned = !!version && !LIVE_SENTINELS.includes(version);
+      const pinned = !!version && !isLiveVersion(version);
       if (backDatasetId && pinned) {
         // Version snapshot: list the version's snapshot graphs. Their IRIs are
         // not part of the live accessible set, so counts may be unavailable —
