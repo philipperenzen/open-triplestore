@@ -257,7 +257,7 @@ Open Triplestore has no pre-seeded credentials. **The first account registered a
 1. Navigate to `http://localhost:7878/` and click **Register**
 2. Fill in username, email, and password (min 8 characters)
 3. Submit — this account is instantly granted `super_admin` role
-4. All subsequent registrations default to `user` role — unless public registration is closed (`OTS_REGISTRATION_ENABLED=false`, the default under `OTS_ENV=production`), in which case only the first account can register
+4. All subsequent registrations default to `user` role — unless public registration is closed (`OTS_REGISTRATION_ENABLED=false`, the default under `OTS_ENV=production`), in which case only the first account can register (plus guests, while guest self-registration is switched on)
 
 Alternatively, if you need to promote an existing user (e.g. after a restore):
 
