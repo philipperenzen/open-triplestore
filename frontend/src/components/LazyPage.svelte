@@ -9,6 +9,7 @@
    * mounted, keeping the initial bundle small.
    */
   import { onMount } from 'svelte';
+  import { t } from 'svelte-i18n';
 
   interface Props {
     loader: () => Promise<{ default: any }>;
@@ -31,7 +32,7 @@
       const mod = await loader();
       Component = mod.default;
     } catch (e) {
-      loadError = e?.message ?? 'Failed to load page';
+      loadError = e?.message ?? $t('components.lazyPage.loadFailed');
     } finally {
       clearTimeout(timer);
     }
@@ -40,12 +41,12 @@
 
 {#if loadError}
   <div class="card" style="color: var(--color-error, #c0392b); padding: 1.5rem;">
-    Failed to load page: {loadError}
+    {$t('components.lazyPage.loadFailedWithReason', { values: { error: loadError } })}
   </div>
 {:else if Component}
   <Component {...restProps} />
 {:else if showLoading}
-  <div class="page-loading" aria-busy="true" aria-label="Loading page…" style="padding: 3rem; text-align: center; color: var(--ink-500);">
-    Loading…
+  <div class="page-loading" aria-busy="true" aria-label={$t('components.lazyPage.loadingPage')} style="padding: 3rem; text-align: center; color: var(--ink-500);">
+    {$t('system.loading')}
   </div>
 {/if}

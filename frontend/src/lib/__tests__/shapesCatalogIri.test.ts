@@ -6,8 +6,10 @@
  * ending in `/shapes` were indistinguishable, and `sh:NodeShape` read as plain
  * "NodeShape". It also offered no way back to the full IRI on the chips.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
+import { init, addMessages } from 'svelte-i18n';
+import en from '../i18n/en.json';
 import ShapesCatalog from '../../components/ShapesCatalog.svelte';
 
 const GRAPH = 'https://data.example/shapes/building';
@@ -45,6 +47,12 @@ async function openGraph() {
   await vi.waitFor(() => expect(container.querySelector('.shape-row')).toBeTruthy());
   return container;
 }
+
+// The catalog's own text now comes from the locale files.
+beforeAll(() => {
+  addMessages('en', en as never);
+  init({ fallbackLocale: 'en', initialLocale: 'en' });
+});
 
 describe('ShapesCatalog', () => {
   it('shows the source graph as a CURIE, with the full IRI in its tooltip', async () => {

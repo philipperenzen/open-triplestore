@@ -513,7 +513,7 @@
             {#if loading && !data}
               <p class="hint">…</p>
             {:else if error}
-              <p class="hint error">{error}</p>
+              <p class="hint error" role="alert">{error}</p>
             {:else if data}
               {#if outgoingRows.length}
                 <table class="props">

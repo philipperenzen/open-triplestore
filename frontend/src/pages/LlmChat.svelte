@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { toastError } from '../lib/toast';
   import { onMount, onDestroy, tick } from 'svelte';
   import { t } from 'svelte-i18n';
@@ -609,7 +610,7 @@
     </div>
   {/if}
 
-  <div class="messages" bind:this={scrollEl} on:scroll={onScroll}>
+  <div class="messages" bind:this={scrollEl} on:scroll={onScroll} aria-live={convLoading ? 'off' : 'polite'} aria-busy={loading || convLoading}>
     {#if messages.length === 0}
       <div class="welcome">
         <div class="welcome-icon"><Sparkles size={26} /></div>
@@ -778,8 +779,8 @@
                 {#if copiedIdx === i}<Check size={13} />{:else}<Copy size={13} />{/if}
               </button>
               <span class="feedback-label">{$t('pages.llmChat.helpful')}</span>
-              <button class="thumb" class:up={msg.reviewed === 'up'} on:click={() => review(msg, i, 'up')} aria-label={$t('pages.llmChat.helpfulYes')}><ThumbsUp size={13} /></button>
-              <button class="thumb" class:down={msg.reviewed === 'down'} on:click={() => review(msg, i, 'down')} aria-label={$t('pages.llmChat.helpfulNo')}><ThumbsDown size={13} /></button>
+              <button class="thumb" class:up={msg.reviewed === 'up'} aria-pressed={msg.reviewed === 'up'} on:click={() => review(msg, i, 'up')} aria-label={$t('pages.llmChat.helpfulYes')}><ThumbsUp size={13} /></button>
+              <button class="thumb" class:down={msg.reviewed === 'down'} aria-pressed={msg.reviewed === 'down'} on:click={() => review(msg, i, 'down')} aria-label={$t('pages.llmChat.helpfulNo')}><ThumbsDown size={13} /></button>
             </div>
           {/if}
         </div>
@@ -794,6 +795,7 @@
       bind:value={input}
       on:keydown={onKeydown}
       rows="1"
+      aria-label={$t('pages.llmChat.composerPlaceholder')}
       placeholder={offline ? $t('pages.llmChat.composerOffline') : $t('pages.llmChat.composerPlaceholder')}
       disabled={offline || loading}
     ></textarea>
@@ -821,6 +823,7 @@
     <div
       class="memory-modal"
       role="dialog"
+      use:dialogFocus={{}}
       aria-modal="true"
       aria-label={$t('pages.llmChat.memoryTitle')}
       tabindex="-1"

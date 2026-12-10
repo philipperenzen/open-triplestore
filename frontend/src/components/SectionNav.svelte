@@ -4,6 +4,7 @@
   // need a nav. Targets are plain `id` attributes on section wrappers (give
   // them `scroll-margin-top` so the sticky bar doesn't cover the heading).
   import { onMount, tick } from 'svelte';
+  import { t } from 'svelte-i18n';
 
   /** @type {{ id: string, label: string, visible?: boolean }[]} */
   export let sections = [];
@@ -29,7 +30,7 @@
 </script>
 
 {#if shown.length >= 3}
-  <nav class="section-nav" aria-label="Page sections">
+  <nav class="section-nav" aria-label={$t('components.sectionNav.pageSections')}>
     {#each shown as s (s.id)}
       <button type="button" class="sn-pill" on:click={() => goTo(s.id)}>{s.label}</button>
     {/each}

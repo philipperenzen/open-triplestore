@@ -308,7 +308,7 @@
         : [{ label: $t('pages.validation.breadcrumbDatasets'), href: '/datasets' }, { label: $t('pages.validation.title') }]}
   />
 
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<div class="error" role="alert">{error}</div>{/if}
 
   <!-- Summary hero (across all datasets) -->
   <div class="summary card">

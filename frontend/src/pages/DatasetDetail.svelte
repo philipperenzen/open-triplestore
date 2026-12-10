@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { withBase, absoluteUrl } from '../lib/basePath';
   import { onMount, onDestroy } from 'svelte';
   import {
@@ -1227,7 +1228,7 @@
       </div>
     </div>
   {:else if error}
-    <p class="error">{error}</p>
+    <p class="error" role="alert">{error}</p>
   {:else}
     <p>{$i18nT('system.loading')}</p>
   {/if}
@@ -1465,7 +1466,7 @@
         <label class="file-pick-btn btn btn-sm" class:btn-loading={uploadingRdf}>
           <Upload size={13} />
           {uploadRdfFile ? uploadRdfFile.name : $i18nT('pages.datasetDetail.chooseRdfFile')}
-          <input type="file" accept=".ttl,.n3,.nt,.nq,.trig,.jsonld,.rdf,.owl,.xml" style="display:none"
+          <input type="file" accept=".ttl,.n3,.nt,.nq,.trig,.jsonld,.rdf,.owl,.xml" class="sr-only"
             on:change={(e) => { uploadRdfFile = e.currentTarget.files?.[0] || null; if (!uploadRdfGraph && graphs.length) uploadRdfGraph = graphIri(graphs[0]); }} />
         </label>
         {#if graphs.length > 0}
@@ -1564,7 +1565,7 @@
     {#if loadingPreview || versionLoading}
       <div class="preview-loading"><Loader2 size={18} class="animate-spin" /> {$i18nT('system.loading')}</div>
     {:else if previewError || versionError}
-      <p class="error">{previewError || versionError}</p>
+      <p class="error" role="alert">{previewError || versionError}</p>
     {:else if graphNodes.length === 0}
       <div class="preview-empty">{$i18nT('pages.datasetDetail.previewEmpty')}</div>
     {:else}
@@ -1958,7 +1959,7 @@
   {/if}
 
   {#if validationError}
-    <p class="error validation-error">{validationError}</p>
+    <p class="error validation-error" role="alert">{validationError}</p>
   {/if}
 
   {#if validationReport}
@@ -2064,7 +2065,7 @@
     <strong>{$i18nT('pages.datasetDetail.roleEditor')}</strong> {$i18nT('pages.datasetDetail.accessHintEditor')} <strong>{$i18nT('pages.datasetDetail.roleAdmin')}</strong> {$i18nT('pages.datasetDetail.accessHintAdmin')}
     {$i18nT('pages.datasetDetail.accessHintOverride')}
   </p>
-  {#if accessError}<p class="error">{accessError}</p>{/if}
+  {#if accessError}<p class="error" role="alert">{accessError}</p>{/if}
   {#if accessLoading}
     <p class="hint-text"><Loader2 size={13} class="animate-spin" /> {$i18nT('pages.datasetDetail.loadingAccess')}</p>
   {:else}
@@ -2218,12 +2219,12 @@
 <!-- Add Service modal -->
 {#if showAddServiceModal}
   <div class="modal-backdrop" on:click={() => showAddServiceModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showAddServiceModal = false)}>
-    <div class="modal-box modal-lg" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$i18nT('pages.datasetDetail.addSparqlServiceAria')} tabindex="-1">
+    <div class="modal-box modal-lg" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showAddServiceModal = false }} aria-modal="true" aria-label={$i18nT('pages.datasetDetail.addSparqlServiceAria')} tabindex="-1">
       <div class="modal-header">
         <h3><Database size={16} /> {$i18nT('pages.datasetDetail.newSparqlService')}</h3>
         <button class="btn btn-xs btn-ghost" on:click={() => showAddServiceModal = false}><XIcon size={14} /></button>
       </div>
-      {#if addServiceError}<p class="error">{addServiceError}</p>{/if}
+      {#if addServiceError}<p class="error" role="alert">{addServiceError}</p>{/if}
       <div class="modal-body">
         <div class="form-group">
           <label for="svc-name">{$i18nT('pages.datasetDetail.serviceName')}</label>
@@ -2283,7 +2284,7 @@
 <!-- SHACL Validation modal -->
 {#if showValidationModal}
   <div class="modal-backdrop" on:click={() => showValidationModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showValidationModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$i18nT('pages.datasetDetail.validation')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showValidationModal = false }} aria-modal="true" aria-label={$i18nT('pages.datasetDetail.validation')} tabindex="-1">
       <div class="modal-header">
         <h3><ShieldCheck size={16} /> {$i18nT('pages.datasetDetail.validation')}</h3>
         <button class="btn btn-xs btn-ghost" on:click={() => showValidationModal = false}><XIcon size={14} /></button>
@@ -2295,7 +2296,7 @@
           <p class="field-hint-text">{$i18nT('pages.datasetDetail.shapesGraphBlankHint')}</p>
         </div>
         {#if validationError}
-          <p class="error validation-error">{validationError}</p>
+          <p class="error validation-error" role="alert">{validationError}</p>
         {/if}
         {#if validationReport}
           <div class="report" class:conforms={validationVerdictNow === 'conforms'} class:unchecked={validationVerdictNow === 'nothing_checked'}>
@@ -2357,13 +2358,13 @@
 <!-- Add person to dataset access modal -->
 {#if showAddPersonModal}
   <div class="modal-backdrop" on:click={() => showAddPersonModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showAddPersonModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$i18nT('pages.datasetDetail.addPersonAria')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showAddPersonModal = false }} aria-modal="true" aria-label={$i18nT('pages.datasetDetail.addPersonAria')} tabindex="-1">
       <div class="modal-header">
         <h3><UserPlus size={16} /> {$i18nT('pages.datasetDetail.addPersonTitle')}</h3>
         <button class="btn btn-xs btn-ghost" on:click={() => showAddPersonModal = false}><XIcon size={14} /></button>
       </div>
       <div class="modal-body">
-        {#if accessError}<p class="error">{accessError}</p>{/if}
+        {#if accessError}<p class="error" role="alert">{accessError}</p>{/if}
         <div class="form-group">
           <label for="add-person-user">{$i18nT('pages.datasetDetail.person')}</label>
           <Select id="add-person-user" bind:value={addUserId}
@@ -2403,6 +2404,10 @@
     flex-direction: column;
     gap: 1.5rem;
   }
+
+  /* The file input is visually hidden but focusable; show focus on its label. */
+  .file-pick-btn { position: relative; }
+  .file-pick-btn:has(input:focus-visible) { outline: 2px solid var(--brand-500); outline-offset: 2px; }
 
   .graphs-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
   .graphs-head h3 { margin: 0; }

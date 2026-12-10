@@ -1,16 +1,17 @@
 <script>
-  import { createEventDispatcher, onMount, onDestroy } from 'svelte';
+  import { createEventDispatcher } from 'svelte';
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { AlertTriangle, Trash2, Loader2, PenLine } from 'lucide-svelte';
   import { t } from 'svelte-i18n';
 
-  /** Modal heading */
-  export let title = 'Are you sure?';
+  /** Modal heading (default: the translated "Are you sure?") */
+  export let title = null;
   /** Body text */
   export let message = '';
-  /** Label on the confirm button */
-  export let confirmLabel = 'Delete';
-  /** Label on the cancel button */
-  export let cancelLabel = 'Cancel';
+  /** Label on the confirm button (default: the translated "Delete") */
+  export let confirmLabel = null;
+  /** Label on the cancel button (default: the translated "Cancel") */
+  export let cancelLabel = null;
   /**
    * Visual style for the confirm button.
    * 'danger'  → red (default, for destructive deletes)
@@ -26,6 +27,10 @@
    */
   export let requirePhrase = null;
 
+  $: titleText = title ?? $t('system.areYouSure');
+  $: confirmText = confirmLabel ?? $t('system.delete');
+  $: cancelText = cancelLabel ?? $t('system.cancel');
+
   let typedPhrase = '';
   $: confirmDisabled = loading || (requirePhrase !== null && typedPhrase !== requirePhrase);
 
@@ -39,19 +44,6 @@
     }
   }
 
-  function handleKeydown(e) {
-    if (e.key === 'Escape' && !loading) cancel();
-  }
-
-  let dialogEl;
-  onMount(() => {
-    document.addEventListener('keydown', handleKeydown);
-    // Focus the cancel button so Enter does not accidentally confirm
-    dialogEl?.querySelector('.modal-cancel')?.focus();
-  });
-  onDestroy(() => {
-    document.removeEventListener('keydown', handleKeydown);
-  });
 </script>
 
 <!-- svelte-ignore a11y-click-events-have-key-events -->
@@ -64,10 +56,10 @@
     class="confirm-box"
     on:click|stopPropagation
     role="dialog"
+    use:dialogFocus={{ onClose: cancel, initialFocus: '.modal-cancel' }}
     aria-modal="true"
     aria-labelledby="confirm-title"
     tabindex="-1"
-    bind:this={dialogEl}
   >
     <!-- Icon -->
     <div class="confirm-icon confirm-icon-{confirmVariant}">
@@ -80,7 +72,7 @@
       {/if}
     </div>
 
-    <h3 id="confirm-title" class="confirm-title">{title}</h3>
+    <h3 id="confirm-title" class="confirm-title">{titleText}</h3>
 
     {#if message}
       <p class="confirm-message">{message}</p>
@@ -114,10 +106,10 @@
         {#if loading}
           <Loader2 size={14} class="animate-spin" />
         {/if}
-        {confirmLabel}
+        {confirmText}
       </button>
       <button class="confirm-btn confirm-btn-ghost modal-cancel" on:click={cancel} disabled={loading}>
-        {cancelLabel}
+        {cancelText}
       </button>
     </div>
   </div>

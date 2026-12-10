@@ -1544,7 +1544,7 @@ INTO GRAPH <http://example.org/import/loaded>`,
                   </button>
                 </div>
                 {#if urlError}
-                  <p class="error text-sm">{$i18nT('pages.import.urlError')} {urlError}</p>
+                  <p class="error text-sm" role="alert">{$i18nT('pages.import.urlError')} {urlError}</p>
                 {/if}
 
                 <!-- URL fetch preview panel -->
@@ -1643,9 +1643,9 @@ INTO GRAPH <http://example.org/import/loaded>`,
               <p class="font-semibold text-sm mb-1">{$i18nT('pages.import.dragDrop')}</p>
               <p class="text-sm text-[var(--ink-500)] mb-3">{$i18nT('pages.import.or')}</p>
               <div class="flex gap-0 justify-center">
-                <label class="btn btn-sm cursor-pointer inline-flex rounded-r-none border-r-0">
+                <label class="file-pick btn btn-sm cursor-pointer inline-flex rounded-r-none border-r-0">
                   {$i18nT('pages.import.browseFiles')}
-                  <input type="file" accept=".ttl,.n3,.nt,.nq,.trig,.rdf,.owl,.jsonld,.json" multiple on:change={handleFileInput} class="hidden" />
+                  <input type="file" accept=".ttl,.n3,.nt,.nq,.trig,.rdf,.owl,.jsonld,.json" multiple on:change={handleFileInput} class="sr-only" />
                 </label>
                 <div class="relative">
                   <button
@@ -1663,15 +1663,15 @@ INTO GRAPH <http://example.org/import/loaded>`,
                       class="absolute left-1/2 -translate-x-1/2 mt-1 z-20 bg-white border border-[var(--line-soft)] rounded-xl shadow-lg overflow-hidden text-sm min-w-[150px]"
                       on:click|stopPropagation
                     >
-                      <label class="flex items-center gap-2 px-4 py-2.5 hover:bg-[var(--bg-accent-soft)] cursor-pointer whitespace-nowrap">
+                      <label class="file-pick flex items-center gap-2 px-4 py-2.5 hover:bg-[var(--bg-accent-soft)] cursor-pointer whitespace-nowrap">
                         <Upload size={14} />
                         {$i18nT('pages.import.browseFiles')}
-                        <input type="file" accept=".ttl,.n3,.nt,.nq,.trig,.rdf,.owl,.jsonld,.json" multiple on:change={e => { browseDropdownOpen = false; handleFileInput(e); }} class="hidden" />
+                        <input type="file" accept=".ttl,.n3,.nt,.nq,.trig,.rdf,.owl,.jsonld,.json" multiple on:change={e => { browseDropdownOpen = false; handleFileInput(e); }} class="sr-only" />
                       </label>
-                      <label class="flex items-center gap-2 px-4 py-2.5 hover:bg-[var(--bg-accent-soft)] cursor-pointer whitespace-nowrap">
+                      <label class="file-pick flex items-center gap-2 px-4 py-2.5 hover:bg-[var(--bg-accent-soft)] cursor-pointer whitespace-nowrap">
                         <LayoutGrid size={14} />
                         {$i18nT('pages.import.browseFolder')}
-                        <input type="file" webkitdirectory multiple on:change={e => { browseDropdownOpen = false; handleFolderInput(e); }} class="hidden" />
+                        <input type="file" webkitdirectory multiple on:change={e => { browseDropdownOpen = false; handleFolderInput(e); }} class="sr-only" />
                       </label>
                     </div>
                   {/if}
@@ -2426,7 +2426,7 @@ INTO GRAPH <http://example.org/import/loaded>`,
             {/if}
 
             {#if importError && !importResult}
-              <div class="error">{importError}</div>
+              <div class="error" role="alert">{importError}</div>
             {/if}
 
             <!-- Progress bar during import -->
@@ -2667,7 +2667,7 @@ INTO GRAPH <http://example.org/import/loaded>`,
               {/if}
 
               {#if importError}
-                <div class="error">{importError}</div>
+                <div class="error" role="alert">{importError}</div>
               {/if}
               <!-- SPARQL Update result: show what was inserted/deleted -->
               {#if importResult.sparql && importResult.preview}
@@ -2763,6 +2763,9 @@ INTO GRAPH <http://example.org/import/loaded>`,
 </div>
 
 <style>
+  /* The file input is visually hidden but focusable; show focus on its label. */
+  .file-pick { position: relative; }
+  .file-pick:has(input:focus-visible) { outline: 2px solid var(--brand-500); outline-offset: 2px; }
   .di-toggle { position: relative; display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; user-select: none; font-size: 0.875rem; color: var(--ink-700); }
   .di-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
   .di-track { width: 36px; height: 20px; background: #ccc; border-radius: 10px; transition: background 0.2s; position: relative; flex-shrink: 0; }

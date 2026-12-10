@@ -44,12 +44,12 @@
   const MAX_HISTORY = 50;
 
   const TEMPLATES = [
-    { name: 'List classes', body: `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX owl: <http://www.w3.org/2002/07/owl#>\n\nSELECT DISTINCT ?class ?label WHERE {\n  { ?class a owl:Class } UNION { ?class a rdfs:Class }\n  OPTIONAL { ?class rdfs:label ?label }\n} LIMIT 100` },
-    { name: 'Class hierarchy', body: `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n\nSELECT ?child ?parent WHERE {\n  ?child rdfs:subClassOf ?parent .\n  FILTER(isIRI(?parent))\n} LIMIT 500` },
-    { name: 'Properties with domain/range', body: `PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n\nSELECT ?p ?domain ?range WHERE {\n  ?p a rdf:Property .\n  OPTIONAL { ?p rdfs:domain ?domain }\n  OPTIONAL { ?p rdfs:range ?range }\n} LIMIT 200` },
-    { name: 'SHACL shapes', body: `PREFIX sh: <http://www.w3.org/ns/shacl#>\n\nSELECT ?shape ?target ?path WHERE {\n  ?shape a sh:NodeShape .\n  OPTIONAL { ?shape sh:targetClass ?target }\n  OPTIONAL { ?shape sh:property/sh:path ?path }\n} LIMIT 200` },
-    { name: 'Count by type', body: `SELECT ?type (COUNT(?s) AS ?count) WHERE {\n  ?s a ?type\n} GROUP BY ?type ORDER BY DESC(?count) LIMIT 50` },
-    { name: 'Named graphs', body: `SELECT ?g (COUNT(*) AS ?triples) WHERE {\n  GRAPH ?g { ?s ?p ?o }\n} GROUP BY ?g ORDER BY DESC(?triples)` },
+    { nameKey: 'pages.sparql.tplListClasses', body: `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX owl: <http://www.w3.org/2002/07/owl#>\n\nSELECT DISTINCT ?class ?label WHERE {\n  { ?class a owl:Class } UNION { ?class a rdfs:Class }\n  OPTIONAL { ?class rdfs:label ?label }\n} LIMIT 100` },
+    { nameKey: 'pages.sparql.tplClassHierarchy', body: `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n\nSELECT ?child ?parent WHERE {\n  ?child rdfs:subClassOf ?parent .\n  FILTER(isIRI(?parent))\n} LIMIT 500` },
+    { nameKey: 'pages.sparql.tplPropertiesDomainRange', body: `PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n\nSELECT ?p ?domain ?range WHERE {\n  ?p a rdf:Property .\n  OPTIONAL { ?p rdfs:domain ?domain }\n  OPTIONAL { ?p rdfs:range ?range }\n} LIMIT 200` },
+    { nameKey: 'pages.sparql.tplShaclShapes', body: `PREFIX sh: <http://www.w3.org/ns/shacl#>\n\nSELECT ?shape ?target ?path WHERE {\n  ?shape a sh:NodeShape .\n  OPTIONAL { ?shape sh:targetClass ?target }\n  OPTIONAL { ?shape sh:property/sh:path ?path }\n} LIMIT 200` },
+    { nameKey: 'pages.sparql.tplCountByType', body: `SELECT ?type (COUNT(?s) AS ?count) WHERE {\n  ?s a ?type\n} GROUP BY ?type ORDER BY DESC(?count) LIMIT 50` },
+    { nameKey: 'pages.sparql.tplNamedGraphs', body: `SELECT ?g (COUNT(*) AS ?triples) WHERE {\n  GRAPH ?g { ?s ?p ?o }\n} GROUP BY ?g ORDER BY DESC(?triples)` },
   ];
 
   let query = `PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -879,7 +879,7 @@ LIMIT 25`;
             <div class="dropdown templates-dropdown">
               {#each TEMPLATES as tpl}
                 <button class="dd-item" on:click={() => useTemplate(tpl)}>
-                  <div class="dd-title">{tpl.name}</div>
+                  <div class="dd-title">{$i18nT(tpl.nameKey)}</div>
                   <div class="dd-sub">{tpl.body.split('\n').slice(-1)[0].trim()}</div>
                 </button>
               {/each}
@@ -1115,15 +1115,17 @@ LIMIT 25`;
         {#if loading}<Loader2 size={14} class="animate-spin" /> {$i18nT('pages.sparql.running')}{:else}<Play size={14} /> {$i18nT('pages.sparql.execute')}{/if}
         <kbd>Ctrl+Enter</kbd>
       </button>
-      {#if elapsed > 0}
-        <span class="elapsed">{elapsed}ms · {rowCount} {rowCount !== 1 ? $i18nT('pages.sparql.rows') : $i18nT('pages.sparql.row')}</span>
-      {/if}
+      <span aria-live="polite">
+        {#if elapsed > 0}
+          <span class="elapsed">{elapsed}ms · {rowCount} {rowCount !== 1 ? $i18nT('pages.sparql.rows') : $i18nT('pages.sparql.row')}</span>
+        {/if}
+      </span>
     </div>
   </div>
 
   <!-- Error -->
   {#if error}
-    <div class="card error-card">
+    <div class="card error-card" role="alert">
       <strong>{$i18nT('pages.sparql.queryError')}</strong>
       <pre class="error-detail">{error}</pre>
     </div>

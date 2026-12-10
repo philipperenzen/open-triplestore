@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
+  import { dialogFocus } from '../../lib/actions/dialogFocus.ts';
   import { t } from 'svelte-i18n';
   import { X } from 'lucide-svelte';
   import type { FilterState, EntityKind, UsageFlag } from '../../lib/ontology/filters';
@@ -72,7 +73,7 @@
 <!-- svelte-ignore a11y-click-events-have-key-events -->
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div class="fm-backdrop" on:click={onClose}>
-  <div class="fm-box" on:click|stopPropagation role="dialog" aria-modal="true" aria-label={$t('components.filterModal.heading')} tabindex="-1">
+  <div class="fm-box" on:click|stopPropagation role="dialog" use:dialogFocus={{}} aria-modal="true" aria-label={$t('components.filterModal.heading')} tabindex="-1">
     <div class="fm-head">
       <h3 class="fm-title">{$t('components.filterModal.heading')}{activeCount ? ` (${activeCount})` : ''}</h3>
       <button class="fm-close" on:click={onClose} aria-label={$t('system.close')}><X size={16} /></button>

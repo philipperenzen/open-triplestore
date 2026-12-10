@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { toastError } from '../lib/toast';
   import { adminListUsers, adminCreateUser, adminUpdateUser, adminDeleteUser, adminResetPassword, adminPurgeUser } from '../lib/api.js';
   import { user as currentUserStore, isAdmin, authInitialized } from '../lib/stores.js';
@@ -279,12 +280,12 @@
 <!-- Create User Modal -->
 {#if showCreateModal}
   <div class="modal-overlay" on:click={() => showCreateModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showCreateModal = false)}>
-    <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.admin.createUser')} tabindex="-1">
+    <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showCreateModal = false }} aria-modal="true" aria-label={$t('pages.admin.createUser')} tabindex="-1">
       <div class="modal-header">
         <h3>{$t('pages.admin.createUser')}</h3>
         <button class="btn btn-sm btn-ghost" on:click={() => showCreateModal = false}><X size={16} /></button>
       </div>
-      {#if createError}<p class="error">{createError}</p>{/if}
+      {#if createError}<p class="error" role="alert">{createError}</p>{/if}
       <form on:submit|preventDefault={handleCreate}>
         <div class="form-group">
           <label for="admin-create-username">{$t('pages.admin.colUsername')}</label>
@@ -320,12 +321,12 @@
 <!-- Edit User Modal -->
 {#if showEditModal}
   <div class="modal-overlay" on:click={() => showEditModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showEditModal = false)}>
-    <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.admin.editUserAria')} tabindex="-1">
+    <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showEditModal = false }} aria-modal="true" aria-label={$t('pages.admin.editUserAria')} tabindex="-1">
       <div class="modal-header">
         <h3>{$t('pages.admin.editUserTitle', { values: { username: editUser.username } })}</h3>
         <button class="btn btn-sm btn-ghost" on:click={() => showEditModal = false}><X size={16} /></button>
       </div>
-      {#if editError}<p class="error">{editError}</p>{/if}
+      {#if editError}<p class="error" role="alert">{editError}</p>{/if}
       <form on:submit|preventDefault={handleEdit}>
         <div class="form-group">
           <label for="admin-edit-email">{$t('pages.admin.colEmail')}</label>
@@ -362,12 +363,12 @@
 <!-- Reset Password Modal -->
 {#if showResetModal}
   <div class="modal-overlay" on:click={() => showResetModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showResetModal = false)}>
-    <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.admin.resetPassword')} tabindex="-1">
+    <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showResetModal = false }} aria-modal="true" aria-label={$t('pages.admin.resetPassword')} tabindex="-1">
       <div class="modal-header">
         <h3>{$t('pages.admin.resetPasswordTitle', { values: { username: resetUsername } })}</h3>
         <button class="btn btn-sm btn-ghost" on:click={() => showResetModal = false}><X size={16} /></button>
       </div>
-      {#if resetError}<p class="error">{resetError}</p>{/if}
+      {#if resetError}<p class="error" role="alert">{resetError}</p>{/if}
       <form on:submit|preventDefault={handleReset}>
         <input type="text" name="username" autocomplete="username" value={resetUsername} hidden />
         <div class="form-group">

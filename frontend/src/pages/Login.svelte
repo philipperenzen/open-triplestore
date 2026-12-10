@@ -129,7 +129,7 @@
     <h2>{$t('pages.login.mfaHeading')}</h2>
     <p class="login-sub">{$t('pages.login.mfaSubtitle')}</p>
     {#if error}
-      <p class="error">{error}</p>
+      <p class="error" role="alert">{error}</p>
     {/if}
     <form on:submit|preventDefault={handleMfaVerify}>
       <div class="form-group">
@@ -158,7 +158,7 @@
     <h2>{$t('pages.login.heading')}</h2>
     <p class="login-sub">{$t('pages.login.subtitle')}</p>
     {#if error}
-      <p class="error">{error}</p>
+      <p class="error" role="alert">{error}</p>
     {/if}
     <form on:submit|preventDefault={handleLogin}>
       <div class="form-group">

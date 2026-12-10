@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { onMount } from 'svelte';
   import { browseGraphs, deleteGraph, exportGraph, uploadToGraph, getDataset, getOrganisation, listDatasetGraphs, listDatasets, createDataset, addDatasetGraph, listOrganisations, listDatasetVersions, getDatasetVersion, updateGraphRole } from '../lib/api.js';
   import { navigate, Link } from '../lib/router/index.js';
@@ -484,7 +485,7 @@
   {/if}
 
   {#if error}
-    <p class="error">{error}</p>
+    <p class="error" role="alert">{error}</p>
   {/if}
 
   <!-- Search/Filter bar -->
@@ -512,7 +513,7 @@
   </div>
 
   {#if applyError}
-    <p class="error">{applyError}</p>
+    <p class="error" role="alert">{applyError}</p>
   {/if}
 
   <div class="card overflow-x-auto">
@@ -715,6 +716,7 @@
       on:click|stopPropagation
       on:keydown|stopPropagation
       role="dialog"
+      use:dialogFocus={{ onClose: () => { if (!cdLoading) showCreateDatasetModal = false; } }}
       aria-modal="true"
       aria-label={$t('pages.graphList.createDatasetFromGraphs')}
       tabindex="-1"
@@ -766,7 +768,7 @@
             {/each}
           </ul>
         </div>
-        {#if cdError}<p class="error">{cdError}</p>{/if}
+        {#if cdError}<p class="error" role="alert">{cdError}</p>{/if}
         <div class="cd-actions">
           <button type="button" class="btn btn-ghost" on:click={() => showCreateDatasetModal = false} disabled={cdLoading}>{$t('system.cancel')}</button>
           <button type="submit" class="btn" disabled={cdLoading || !cdName.trim()}>
@@ -790,6 +792,7 @@
       on:click|stopPropagation
       on:keydown|stopPropagation
       role="dialog"
+      use:dialogFocus={{ onClose: () => { if (!creating) showCreateForm = false; } }}
       aria-modal="true"
       aria-label={$t('pages.graphList.createNamedGraph')}
       tabindex="-1"

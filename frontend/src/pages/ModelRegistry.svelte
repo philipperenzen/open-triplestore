@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { tHtml } from '../lib/i18n/html';
   import { toastError } from '../lib/toast';
   import { onMount } from 'svelte';
@@ -337,7 +338,7 @@
 <!-- Create modal -->
 {#if showCreate}
   <div class="modal-backdrop" on:click={() => showCreate = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showCreate = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.modelRegistry.createModelAria')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showCreate = false }} aria-modal="true" aria-label={$t('pages.modelRegistry.createModelAria')} tabindex="-1">
       <!-- Modal header -->
       <div class="create-modal-header">
         <div class="create-modal-icon"><BookOpen size={20} /></div>

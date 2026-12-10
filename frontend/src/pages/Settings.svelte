@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { toastError } from '../lib/toast';
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
@@ -525,7 +526,7 @@
   {#if tab === 'profile'}
   <div class="card">
     <h2>{$t('pages.settings.profileHeading')}</h2>
-    {#if profileError}<p class="error">{profileError}</p>{/if}
+    {#if profileError}<p class="error" role="alert">{profileError}</p>{/if}
     {#if profileSuccess}<p class="success">{profileSuccess}</p>{/if}
 
     <div class="avatar-row">
@@ -618,7 +619,7 @@
   {#if tab === 'security'}
   <div class="card">
     <h2>{$t('pages.settings.changePasswordHeading')}</h2>
-    {#if pwError}<p class="error">{pwError}</p>{/if}
+    {#if pwError}<p class="error" role="alert">{pwError}</p>{/if}
     {#if pwSuccess}<p class="success">{pwSuccess}</p>{/if}
     <form on:submit|preventDefault={handleChangePassword}>
       <input type="text" name="username" autocomplete="username" value={profile?.username ?? ''} hidden />
@@ -917,13 +918,13 @@
 <!-- Deactivate modal -->
 {#if showDeactivateModal}
   <div class="modal-backdrop" on:click={() => showDeactivateModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showDeactivateModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.deactivateAccountAria')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showDeactivateModal = false }} aria-modal="true" aria-label={$t('pages.settings.deactivateAccountAria')} tabindex="-1">
       <div class="modal-header">
         <h3><AlertTriangle size={18} /> {$t('pages.settings.deactivateAccountTitle')}</h3>
       </div>
       <p>{$t('pages.settings.deactivateModalBody1')}</p>
       <p>{$t('pages.settings.deactivateModalBody2')}</p>
-      {#if dangerError}<p class="error">{dangerError}</p>{/if}
+      {#if dangerError}<p class="error" role="alert">{dangerError}</p>{/if}
       <div class="form-group">
         <label for="settings-deactivate-password">{$t('pages.settings.confirmWithPassword')}</label>
         <input type="text" name="username" autocomplete="username" value={profile?.username ?? ''} hidden />
@@ -942,12 +943,12 @@
 <!-- Purge modal -->
 {#if showPurgeModal}
   <div class="modal-backdrop" on:click={() => showPurgeModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showPurgeModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.deleteAccountAria')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showPurgeModal = false }} aria-modal="true" aria-label={$t('pages.settings.deleteAccountAria')} tabindex="-1">
       <div class="modal-header">
         <h3><AlertTriangle size={18} /> {$t('pages.settings.deleteAccountTitle')}</h3>
       </div>
       <p><strong>{$t('pages.settings.cannotBeUndone')}</strong> {$t('pages.settings.purgeModalBody')}</p>
-      {#if dangerError}<p class="error">{dangerError}</p>{/if}
+      {#if dangerError}<p class="error" role="alert">{dangerError}</p>{/if}
       <div class="form-group">
         <label for="settings-purge-password">{$t('pages.settings.confirmWithPassword')}</label>
         <input type="text" name="username" autocomplete="username" value={profile?.username ?? ''} hidden />
@@ -966,12 +967,12 @@
 <!-- Change-email modal -->
 {#if showEmailModal}
   <div class="modal-backdrop" on:click={() => showEmailModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showEmailModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.changeEmailTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showEmailModal = false }} aria-modal="true" aria-label={$t('pages.settings.changeEmailTitle')} tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title-plain"><Pencil size={18} /> {$t('pages.settings.changeEmailTitle')}</h3>
       </div>
       <p>{$t('pages.settings.changeEmailBody')}</p>
-      {#if emailModalError}<p class="error">{emailModalError}</p>{/if}
+      {#if emailModalError}<p class="error" role="alert">{emailModalError}</p>{/if}
       <form on:submit|preventDefault={handleChangeEmail}>
         <div class="form-group">
           <label for="settings-new-email">{$t('pages.settings.newEmail')}</label>
@@ -996,7 +997,7 @@
 <!-- 2FA setup modal: secret + QR + first code -->
 {#if totpModal === 'setup'}
   <div class="modal-backdrop" on:click={() => totpModal = null} role="presentation" on:keydown={(e) => e.key === 'Escape' && (totpModal = null)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.twoFactorSetupTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => totpModal = null }} aria-modal="true" aria-label={$t('pages.settings.twoFactorSetupTitle')} tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title-plain"><ShieldCheck size={18} /> {$t('pages.settings.twoFactorSetupTitle')}</h3>
       </div>
@@ -1007,7 +1008,7 @@
       </div>
       <p class="totp-secret-label">{$t('pages.settings.twoFactorManualEntry')}</p>
       <code class="totp-secret">{totpSecret}</code>
-      {#if totpError}<p class="error">{totpError}</p>{/if}
+      {#if totpError}<p class="error" role="alert">{totpError}</p>{/if}
       <form on:submit|preventDefault={confirmTotpEnable}>
         <div class="form-group">
           <label for="settings-totp-code">{$t('pages.settings.twoFactorEnterCode')}</label>
@@ -1028,7 +1029,7 @@
 <!-- 2FA recovery-codes modal (shown exactly once) -->
 {#if totpModal === 'codes'}
   <div class="modal-backdrop" role="presentation">
-    <div class="modal-box" role="dialog" aria-modal="true" aria-label={$t('pages.settings.recoveryCodesTitle')} tabindex="-1">
+    <div class="modal-box" role="dialog" use:dialogFocus={{}} aria-modal="true" aria-label={$t('pages.settings.recoveryCodesTitle')} tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title-plain"><Key size={18} /> {$t('pages.settings.recoveryCodesTitle')}</h3>
       </div>
@@ -1051,12 +1052,12 @@
 <!-- Passkey add modal: name, then the browser's creation ceremony -->
 {#if passkeyModal === 'add'}
   <div class="modal-backdrop" on:click={() => passkeyModal = null} role="presentation" on:keydown={(e) => e.key === 'Escape' && (passkeyModal = null)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.passkeyAddTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => passkeyModal = null }} aria-modal="true" aria-label={$t('pages.settings.passkeyAddTitle')} tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title-plain"><KeyRound size={18} /> {$t('pages.settings.passkeyAddTitle')}</h3>
       </div>
       <p>{$t('pages.settings.passkeyAddBody')}</p>
-      {#if passkeyError}<p class="error">{passkeyError}</p>{/if}
+      {#if passkeyError}<p class="error" role="alert">{passkeyError}</p>{/if}
       <form on:submit|preventDefault={confirmPasskeyAdd}>
         <div class="form-group">
           <label for="settings-passkey-name">{$t('pages.settings.name')}</label>
@@ -1076,12 +1077,12 @@
 <!-- Passkey remove modal: password confirm -->
 {#if passkeyModal === 'remove'}
   <div class="modal-backdrop" on:click={() => passkeyModal = null} role="presentation" on:keydown={(e) => e.key === 'Escape' && (passkeyModal = null)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.passkeyRemoveTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => passkeyModal = null }} aria-modal="true" aria-label={$t('pages.settings.passkeyRemoveTitle')} tabindex="-1">
       <div class="modal-header">
         <h3><AlertTriangle size={18} /> {$t('pages.settings.passkeyRemoveTitle')}</h3>
       </div>
       <p>{$t('pages.settings.passkeyRemoveBody')}</p>
-      {#if passkeyError}<p class="error">{passkeyError}</p>{/if}
+      {#if passkeyError}<p class="error" role="alert">{passkeyError}</p>{/if}
       <form on:submit|preventDefault={confirmPasskeyRemove}>
         <div class="form-group">
           <label for="settings-passkey-remove-password">{$t('pages.settings.confirmWithPassword')}</label>
@@ -1103,12 +1104,12 @@
 <!-- 2FA disable modal -->
 {#if totpModal === 'disable'}
   <div class="modal-backdrop" on:click={() => totpModal = null} role="presentation" on:keydown={(e) => e.key === 'Escape' && (totpModal = null)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.twoFactorDisableTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => totpModal = null }} aria-modal="true" aria-label={$t('pages.settings.twoFactorDisableTitle')} tabindex="-1">
       <div class="modal-header">
         <h3><AlertTriangle size={18} /> {$t('pages.settings.twoFactorDisableTitle')}</h3>
       </div>
       <p>{$t('pages.settings.twoFactorDisableBody')}</p>
-      {#if totpError}<p class="error">{totpError}</p>{/if}
+      {#if totpError}<p class="error" role="alert">{totpError}</p>{/if}
       <form on:submit|preventDefault={confirmTotpDisable}>
         <div class="form-group">
           <label for="settings-2fa-disable-password">{$t('pages.settings.confirmWithPassword')}</label>

@@ -131,7 +131,7 @@
     </ol>
 
     {#if error}
-      <p class="error">{error}</p>
+      <p class="error" role="alert">{error}</p>
     {/if}
   {/if}
 
@@ -182,9 +182,10 @@
           bind:value={password}
           required
           aria-invalid={passwordTouched && !!passwordError}
+          aria-describedby="password-hint"
           on:blur={() => passwordTouched = true}
         />
-        <p class="field-hint" class:field-error={passwordTouched && passwordError}>
+        <p id="password-hint" class="field-hint" class:field-error={passwordTouched && passwordError}>
           {$t('pages.register.passwordHint')}
         </p>
       </div>

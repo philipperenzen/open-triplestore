@@ -17,6 +17,7 @@
   // ~0 fps over a near-static scene; every mutation requests a frame.
   import { withBase } from '../../lib/basePath';
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
+  import { t } from 'svelte-i18n';
   import {
     Boxes, X, MapPin, Satellite, ExternalLink, Sparkles, Loader2,
     Home, Plus, Minus, Maximize2, MousePointerClick,
@@ -152,7 +153,7 @@
       attachPicking();
       scene.requestRender();
     } catch (e) {
-      error = e?.message || 'Failed to initialise the 3D viewer.';
+      error = e?.message || $t('viewer.cesium.initFailed');
     } finally {
       // Clear the overlay once the tileset is in the scene — the camera flight
       // must NOT gate the UI.
@@ -365,7 +366,7 @@
         };
       });
     } catch (e) {
-      queryError = e?.message || 'Query failed.';
+      queryError = e?.message || $t('viewer.cesium.queryFailed');
     } finally {
       queryLoading = false;
     }
@@ -417,48 +418,48 @@
 <svelte:window on:keydown={onKeydown} />
 
 <div class="cesium-wrap" class:dark style:height>
-  <div bind:this={containerEl} class="cesium-canvas" role="application" aria-label="3D tiles viewer"></div>
+  <div bind:this={containerEl} class="cesium-canvas" role="application" aria-label={$t('viewer.cesium.viewerLabel')}></div>
 
   <div class="cesium-overlay-zone" aria-live="polite" aria-busy={loading}>
     {#if loading}
       <div class="cesium-overlay">
         <Loader2 size={22} class="spin" />
-        <span>Loading 3D tiles…</span>
+        <span>{$t('viewer.cesium.loading')}</span>
       </div>
     {:else if error}
-      <div class="cesium-overlay error">
+      <div class="cesium-overlay error" role="alert">
         <Boxes size={26} />
         <span>{error}</span>
       </div>
     {:else if empty}
       <div class="cesium-overlay empty">
         <Boxes size={28} />
-        <p class="empty-title">No 3D-Tiles geometry yet</p>
-        <p class="empty-sub">This dataset has no streamable 3D-Tiles content — try the Map view for its other geometry.</p>
+        <p class="empty-title">{$t('viewer.cesium.emptyTitle')}</p>
+        <p class="empty-sub">{$t('viewer.cesium.emptySub')}</p>
       </div>
     {/if}
   </div>
 
   {#if !loading && !error && !empty && showHint}
     <div class="cesium-hint" role="status">
-      <MousePointerClick size={13} /> Click a building to inspect its linked data
+      <MousePointerClick size={13} /> {$t('viewer.cesium.hint')}
     </div>
   {/if}
 
   <!-- Imagery toggle (streets vs satellite), offered when the deployment
        configures an Esri key; otherwise the globe shows streets only. -->
   {#if esriApiKey}
-    <div class="seg-toggle base-toggle" role="group" aria-label="Base imagery">
+    <div class="seg-toggle base-toggle" role="group" aria-label={$t('viewer.cesium.baseImagery')}>
       <button
         class:active={baseLayer === 'streets'}
-        title="Street map"
-        aria-label="Street map"
+        title={$t('viewer.cesium.streetMap')}
+        aria-label={$t('viewer.cesium.streetMap')}
         on:click={() => setBaseLayer('streets')}
       ><MapPin size={14} /></button>
       <button
         class:active={baseLayer === 'satellite'}
-        title="Satellite imagery"
-        aria-label="Satellite imagery"
+        title={$t('viewer.cesium.satellite')}
+        aria-label={$t('viewer.cesium.satellite')}
         on:click={() => setBaseLayer('satellite')}
       ><Satellite size={14} /></button>
     </div>
@@ -469,47 +470,47 @@
   {#if !loading && !error}
     <div class="cam-controls">
       {#if embedded && expand}
-        <button class="cam-btn" title="Open full screen" aria-label="Open full screen" on:click={openFullScreen}>
+        <button class="cam-btn" title={$t('viewer.cesium.openFullScreen')} aria-label={$t('viewer.cesium.openFullScreen')} on:click={openFullScreen}>
           <Maximize2 size={15} />
         </button>
       {/if}
-      <button class="cam-btn" title="Reset view" aria-label="Reset view" on:click={flyHome}>
+      <button class="cam-btn" title={$t('viewer.cesium.resetView')} aria-label={$t('viewer.cesium.resetView')} on:click={flyHome}>
         <Home size={15} />
       </button>
       <div class="cam-zoom">
-        <button class="cam-btn" title="Zoom in" aria-label="Zoom in" on:click={() => zoomBy(-1)}><Plus size={15} /></button>
-        <button class="cam-btn" title="Zoom out" aria-label="Zoom out" on:click={() => zoomBy(1)}><Minus size={15} /></button>
+        <button class="cam-btn" title={$t('viewer.cesium.zoomIn')} aria-label={$t('viewer.cesium.zoomIn')} on:click={() => zoomBy(-1)}><Plus size={15} /></button>
+        <button class="cam-btn" title={$t('viewer.cesium.zoomOut')} aria-label={$t('viewer.cesium.zoomOut')} on:click={() => zoomBy(1)}><Minus size={15} /></button>
       </div>
     </div>
   {/if}
 
   {#if selectedIri && !embedded}
-    <aside class="info-panel" aria-label="Feature properties">
+    <aside class="info-panel" aria-label={$t('viewer.cesium.featureProperties')}>
       <header class="info-head">
         <Boxes size={14} />
         <span class="info-title" title={selectedIri}>{selectedLabel}</span>
         <button
           class="info-link"
           on:click={() => openSparkExplain({ iri: selectedIri, label: selectedLabel })}
-          title="Ask Spark to explain"
-          aria-label="Ask Spark to explain"
+          title={$t('viewer.cesium.askSpark')}
+          aria-label={$t('viewer.cesium.askSpark')}
         >
           <Sparkles size={13} />
         </button>
-        <a class="info-link" href={withBase(`/resource?iri=${encodeURIComponent(selectedIri)}`)} target="_blank" rel="noopener" title="Open resource">
+        <a class="info-link" href={withBase(`/resource?iri=${encodeURIComponent(selectedIri)}`)} target="_blank" rel="noopener" title={$t('viewer.cesium.openResource')}>
           <ExternalLink size={13} />
         </a>
-        <button class="info-close" on:click={closePanel} aria-label="Close">
+        <button class="info-close" on:click={closePanel} aria-label={$t('viewer.close')}>
           <X size={14} />
         </button>
       </header>
       <div class="info-body">
         {#if queryLoading}
-          <p class="info-hint"><Loader2 size={14} class="spin" /> Loading…</p>
+          <p class="info-hint"><Loader2 size={14} class="spin" /> {$t('system.loading')}</p>
         {:else if queryError}
           <p class="info-hint err">{queryError}</p>
         {:else if rows.length === 0}
-          <p class="info-hint">No properties found.</p>
+          <p class="info-hint">{$t('viewer.cesium.noProperties')}</p>
         {:else}
           <table class="info-table">
             <tbody>
@@ -522,7 +523,7 @@
                     {#if r.isIri}
                       <a href={withBase(`/resource?iri=${encodeURIComponent(r.o)}`)} target="_blank" rel="noopener">{shortenIRI(r.o)}</a>
                     {:else if r.isBnode}
-                      <span class="bnode" title="Blank node (not dereferenceable)">{r.o}</span>
+                      <span class="bnode" title={$t('viewer.cesium.blankNode')}>{r.o}</span>
                     {:else}
                       {r.o}
                     {/if}

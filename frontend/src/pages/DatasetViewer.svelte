@@ -658,7 +658,7 @@
   </div>
 
   {#if error}
-    <p class="hint error">{error}</p>
+    <p class="hint error" role="alert">{error}</p>
   {:else}
     <!-- The shell + map render immediately; the side list shows a loading state
          while the feed streams in, so the map is interactive in ~1s instead of

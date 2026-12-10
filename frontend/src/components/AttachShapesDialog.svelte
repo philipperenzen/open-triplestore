@@ -1,5 +1,6 @@
 <script>
   import { tHtml } from '../lib/i18n/html';
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { createEventDispatcher, onMount } from 'svelte';
   import { t } from 'svelte-i18n';
   import { Loader2, X, Search, Globe, Users, Lock, ShieldCheck } from 'lucide-svelte';
@@ -70,7 +71,7 @@
 </script>
 
 <div class="modal-backdrop" on:click={() => dispatch('close')} role="presentation" on:keydown={(e) => e.key === 'Escape' && dispatch('close')}>
-  <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('components.attachShapesDialog.title')} tabindex="-1">
+  <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => dispatch('close') }} aria-modal="true" aria-label={$t('components.attachShapesDialog.title')} tabindex="-1">
     <div class="flex items-center justify-between mb-1">
       <h3 class="text-lg font-semibold m-0 flex items-center gap-2"><ShieldCheck size={18} class="text-[var(--brand-500)]" /> {$t('components.attachShapesDialog.title')}</h3>
       <button class="p-1.5 rounded-lg hover:bg-[var(--bg-soft)] text-[var(--ink-400)]" on:click={() => dispatch('close')}>

@@ -14,6 +14,7 @@
   //   datasetVisibility  – 'public' | 'members' | 'private' (pre-flight for asset visibility)
   // Events: pathchange(path), select(asset) [pick mode]
   import { withBase, absoluteUrl } from '../../lib/basePath';
+  import { dialogFocus } from '../../lib/actions/dialogFocus.ts';
   import { createEventDispatcher } from 'svelte';
   import { t } from 'svelte-i18n';
   import {
@@ -233,6 +234,19 @@
   function dblClickFile(asset) {
     if (mode === 'pick') { dispatch('select', asset); return; }
     previewAsset = asset;
+  }
+
+  // Keyboard twin of the mouse flow: Space selects (Shift/Ctrl extend it as a
+  // click would), Enter opens, exactly like a double click.
+  function fileKey(e, asset) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === ' ') { e.preventDefault(); clickFile(e, asset); }
+    else if (e.key === 'Enter') { e.preventDefault(); dblClickFile(asset); }
+  }
+
+  function folderKey(e, row) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPath(row.path); }
   }
 
   function toggleSelectAll() {
@@ -733,9 +747,9 @@
         <button class="btn btn-sm btn-ghost" on:click={() => { newFolderOpen = true; newFolderName = ''; }}>
           <FolderPlus size={13} /> {$t('components.fileBrowser.newFolder')}
         </button>
-        <label class="btn btn-sm">
+        <label class="btn btn-sm fb-file-pick">
           <Upload size={13} /> {$t('components.fileBrowser.upload')}
-          <input type="file" multiple style="display:none" on:change={onPickFiles} />
+          <input type="file" multiple class="sr-only" on:change={onPickFiles} />
         </label>
       {/if}
     </div>
@@ -759,7 +773,7 @@
   {#if error}
     <div class="fb-error" role="alert">
       <span>{error}</span>
-      <button class="fb-icon-btn" on:click={() => error = ''}><XIcon size={12} /></button>
+      <button class="fb-icon-btn" on:click={() => error = ''} aria-label={$t('components.toasts.dismiss')}><XIcon size={12} /></button>
     </div>
   {/if}
 
@@ -829,9 +843,9 @@
             {canWrite ? $t('components.fileBrowser.emptyHintWrite') : $t('components.fileBrowser.emptyHintRead')}
           </p>
           {#if canWrite && mode === 'manage'}
-            <label class="btn btn-sm">
+            <label class="btn btn-sm fb-file-pick">
               <Upload size={13} /> {$t('components.fileBrowser.uploadFirst')}
-              <input type="file" multiple style="display:none" on:change={onPickFiles} />
+              <input type="file" multiple class="sr-only" on:change={onPickFiles} />
             </label>
           {/if}
         </div>
@@ -844,13 +858,13 @@
       {:else if view === 'grid'}
         <div class="fb-grid">
           {#each folderRows as row (row.path)}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
               class="fb-tile fb-tile-folder"
               class:fb-drop-hint={dropFolderTarget === row.path}
               role="button"
               tabindex="0"
               on:click={() => setPath(row.path)}
+              on:keydown={(e) => folderKey(e, row)}
               on:contextmenu={(e) => openCtx(e, { type: 'folder', row })}
               on:dragover={(e) => folderDragOver(e, row.path)}
               on:drop={(e) => folderDrop(e, row.path)}
@@ -869,14 +883,15 @@
             </div>
           {/each}
           {#each fileRows as asset (asset.id)}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
               class="fb-tile"
               class:selected={selected.has(asset.id)}
               role="button"
               tabindex="0"
+              aria-pressed={selected.has(asset.id)}
               draggable={canWrite && mode === 'manage'}
               on:click={(e) => clickFile(e, asset)}
+              on:keydown={(e) => fileKey(e, asset)}
               on:dblclick={() => dblClickFile(asset)}
               on:contextmenu={(e) => openCtx(e, { type: 'file', asset })}
               on:dragstart={(e) => dragStartFile(e, asset)}
@@ -927,7 +942,10 @@
               <tr
                 class="fb-row fb-row-folder"
                 class:fb-drop-hint={dropFolderTarget === row.path}
+                role="row"
+                tabindex="0"
                 on:click={() => setPath(row.path)}
+                on:keydown={(e) => folderKey(e, row)}
                 on:contextmenu={(e) => openCtx(e, { type: 'folder', row })}
                 on:dragover={(e) => folderDragOver(e, row.path)}
                 on:drop={(e) => folderDrop(e, row.path)}
@@ -956,8 +974,11 @@
               <tr
                 class="fb-row"
                 class:selected={selected.has(asset.id)}
+                role="row"
+                tabindex="0"
                 draggable={canWrite && mode === 'manage'}
                 on:click={(e) => clickFile(e, asset)}
+                on:keydown={(e) => fileKey(e, asset)}
                 on:dblclick={() => dblClickFile(asset)}
                 on:contextmenu={(e) => openCtx(e, { type: 'file', asset })}
                 on:dragstart={(e) => dragStartFile(e, asset)}
@@ -967,6 +988,7 @@
                     <button
                       class="fb-check"
                       class:checked={selected.has(asset.id)}
+                      aria-pressed={selected.has(asset.id)}
                       on:click|stopPropagation={() => clickFile({ ctrlKey: true }, asset)}
                       title={$t('components.fileBrowser.select')}
                     >
@@ -1100,7 +1122,7 @@
 <!-- ── New-folder modal ──────────────────────────────────────────────────── -->
 {#if newFolderOpen}
   <div class="fb-modal-backdrop" role="presentation" on:click={() => newFolderOpen = false} on:keydown={(e) => e.key === 'Escape' && (newFolderOpen = false)}>
-    <div class="fb-modal" role="dialog" aria-modal="true" aria-label={$t('components.fileBrowser.newFolder')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
+    <div class="fb-modal" role="dialog" use:dialogFocus={{ onClose: () => { newFolderOpen = false; } }} aria-modal="true" aria-label={$t('components.fileBrowser.newFolder')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
       <h3 class="fb-modal-title"><FolderPlus size={15} /> {$t('components.fileBrowser.newFolder')}</h3>
       <p class="fb-modal-sub">{path ? $t('components.fileBrowser.insideFolder', { values: { folder: path } }) : $t('components.fileBrowser.atRoot')}</p>
       <!-- svelte-ignore a11y_autofocus -->
@@ -1125,7 +1147,7 @@
 <!-- ── Rename modal ──────────────────────────────────────────────────────── -->
 {#if renameTarget}
   <div class="fb-modal-backdrop" role="presentation" on:click={() => renameTarget = null} on:keydown={(e) => e.key === 'Escape' && (renameTarget = null)}>
-    <div class="fb-modal" role="dialog" aria-modal="true" aria-label={$t('components.fileBrowser.rename')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
+    <div class="fb-modal" role="dialog" use:dialogFocus={{ onClose: () => { renameTarget = null; } }} aria-modal="true" aria-label={$t('components.fileBrowser.rename')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
       <h3 class="fb-modal-title"><Pencil size={15} /> {$t('components.fileBrowser.rename')}</h3>
       <p class="fb-modal-sub">
         {renameTarget.type === 'file' ? renameTarget.asset.filename : renameTarget.folderPath}
@@ -1151,7 +1173,7 @@
 <!-- ── Move modal (destination picker) ───────────────────────────────────── -->
 {#if moveTarget}
   <div class="fb-modal-backdrop" role="presentation" on:click={() => moveTarget = null} on:keydown={(e) => e.key === 'Escape' && (moveTarget = null)}>
-    <div class="fb-modal" role="dialog" aria-modal="true" aria-label={$t('components.fileBrowser.moveTo')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
+    <div class="fb-modal" role="dialog" use:dialogFocus={{ onClose: () => { moveTarget = null; } }} aria-modal="true" aria-label={$t('components.fileBrowser.moveTo')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
       <h3 class="fb-modal-title"><FolderInput size={15} /> {$t('components.fileBrowser.moveTo')}</h3>
       <p class="fb-modal-sub">
         {moveTarget.assetIds
@@ -1191,7 +1213,7 @@
 <!-- ── Edit metadata modal ───────────────────────────────────────────────── -->
 {#if editingAsset}
   <div class="fb-modal-backdrop" role="presentation" on:click={() => editingAsset = null} on:keydown={(e) => e.key === 'Escape' && (editingAsset = null)}>
-    <div class="fb-modal" role="dialog" aria-modal="true" aria-label={$t('components.fileBrowser.editMetadata')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
+    <div class="fb-modal" role="dialog" use:dialogFocus={{ onClose: () => { editingAsset = null; } }} aria-modal="true" aria-label={$t('components.fileBrowser.editMetadata')} on:click|stopPropagation on:keydown|stopPropagation tabindex="-1">
       <h3 class="fb-modal-title"><FileText size={15} /> {$t('components.fileBrowser.editMetadata')}</h3>
       <p class="fb-modal-sub">{editingAsset.filename} · {formatBytes(editingAsset.size_bytes)}</p>
       <label class="fb-modal-label" for="fb-meta-title">{$t('components.fileBrowser.titleLabel')}</label>
@@ -1250,6 +1272,10 @@
     outline: none;
   }
   .fb-compact { border: none; background: transparent; }
+
+  /* The file input is visually hidden but focusable; show focus on its label. */
+  .fb-file-pick { position: relative; }
+  .fb-file-pick:has(input:focus-visible) { outline: 2px solid var(--brand-500, #3a95a6); outline-offset: 2px; }
 
   /* ── Toolbar ── */
   .fb-toolbar {

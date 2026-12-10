@@ -1,5 +1,6 @@
 <script>
   import { tHtml } from '../lib/i18n/html';
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { createEventDispatcher } from 'svelte';
   import { t } from 'svelte-i18n';
   import { Loader2, Upload, X, FileText, Eye, EyeOff, AlertCircle, CheckCircle2, Globe, Lock } from 'lucide-svelte';
@@ -86,7 +87,7 @@
 </script>
 
 <div class="modal-backdrop" on:click={() => dispatch('cancel')} role="presentation" on:keydown={(e) => e.key === 'Escape' && dispatch('cancel')}>
-  <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('components.uploadVersionDialog.dialogAriaLabel', { values: { kind: kindLabel.toLowerCase() } })} tabindex="-1">
+  <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => dispatch('cancel') }} aria-modal="true" aria-label={$t('components.uploadVersionDialog.dialogAriaLabel', { values: { kind: kindLabel.toLowerCase() } })} tabindex="-1">
 
     <!-- Header -->
     <div class="modal-header">

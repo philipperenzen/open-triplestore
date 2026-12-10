@@ -55,7 +55,7 @@
     <h2>{$t('pages.recovery.resetHeading')}</h2>
     <p class="reset-sub">{$t('pages.recovery.resetSubtitle')}</p>
     {#if error}
-      <p class="error">{error}</p>
+      <p class="error" role="alert">{error}</p>
     {/if}
     <form on:submit|preventDefault={handleReset}>
       <div class="form-group">

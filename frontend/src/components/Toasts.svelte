@@ -6,7 +6,7 @@
 
 <div class="toast-container" aria-live="polite">
   {#each $toasts as t (t.id)}
-    <div class="toast toast-{t.type}" role="alert">
+    <div class="toast toast-{t.type}" role={t.type === 'error' ? 'alert' : undefined}>
       <span class="toast-icon">
         {#if t.type === 'success'}<Check size={14} />{:else if t.type === 'error'}<X size={14} />{:else if t.type === 'warning'}<AlertTriangle size={14} />{:else}<Info size={14} />{/if}
       </span>

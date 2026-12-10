@@ -36,7 +36,7 @@
 
 <PageHeader title={$t('pages.datasetPatch.title')} icon={FileDiff} {breadcrumbs} />
 {#if error}
-  <p class="error">{error}</p>
+  <p class="error" role="alert">{error}</p>
 {:else}
   <div class="stack">
     <PatchApply datasetId={id} {canWrite} {graphs} latestId={log?.latest?.id ?? null} on:applied={() => (logKey += 1)} />

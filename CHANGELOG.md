@@ -628,6 +628,21 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reads the log), storage limitation, security (the dataset change feed shows
   the writer's account IRI to the audience of `OTS_ACTOR_VISIBILITY`) and the
   retention checklist.
+- **Keyboard and screen-reader access in the interface.** The file pickers
+  behind Upload, Browse and "Choose RDF file" can be reached with Tab. File
+  tiles and rows, folder rows, namespace rows and property rows take focus
+  and respond to Enter and Space. The confirm dialog, the shared dialog
+  components and the dialogs on the account, dataset, organisation, graph,
+  shape, model, user and API service pages keep Tab inside, close on Escape,
+  move focus in when they open and return it to the button that opened them;
+  media players and embedded viewers inside a dialog can be reached. Error
+  messages are announced as alerts, the SPARQL result summary and the Spark
+  chat as polite updates, and a saved chat is not read out in full when it
+  is opened. The active sidebar item is marked as the current page, the
+  browser tab shows the page title first, and a skip-to-content link appears
+  on keyboard focus. Confirm dialogs, the shape catalog, the 3D-tiles
+  viewer, the section navigation and the SPARQL template names no longer
+  show English text in the Dutch interface.
 
 ### Security
 - **`serde_json` 1.0.157 for two published advisories.** `serde_json` before

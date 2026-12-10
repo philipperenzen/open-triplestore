@@ -1,5 +1,6 @@
 <script>
   import { tHtml } from '../lib/i18n/html';
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { createEventDispatcher, tick } from 'svelte';
   import { t } from 'svelte-i18n';
   import { Check, X as XIcon, Loader2, Info, Image as ImageIcon, ImagePlus, Trash2, AlertTriangle } from 'lucide-svelte';
@@ -128,7 +129,7 @@
       bind:this={dialogEl}
       on:click|stopPropagation
       on:keydown|stopPropagation={onBackdropKey}
-      role="dialog"
+      role="dialog" use:dialogFocus={{}}
       aria-modal="true"
       aria-label={$t('components.organisationMetadataDialog.title')}
       tabindex="-1"

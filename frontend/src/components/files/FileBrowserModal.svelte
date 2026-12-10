@@ -2,6 +2,7 @@
   // Full-screen file-browser dialog: manage a dataset's files from anywhere, or
   // pick one (mode="pick" — emits `select` with the chosen asset).
   import { createEventDispatcher, onMount, onDestroy } from 'svelte';
+  import { dialogFocus } from '../../lib/actions/dialogFocus.ts';
   import { t } from 'svelte-i18n';
   import { X as XIcon, FolderOpen, ExternalLink } from 'lucide-svelte';
   import { Link } from '../../lib/router/index.js';
@@ -37,7 +38,7 @@
 </script>
 
 <div class="fbm-backdrop" on:click|self={close} role="presentation">
-  <div class="fbm-shell" role="dialog" aria-modal="true" aria-label={$t('components.fileBrowser.dialogAria')} tabindex="-1">
+  <div class="fbm-shell" role="dialog" use:dialogFocus={{}} aria-modal="true" aria-label={$t('components.fileBrowser.dialogAria')} tabindex="-1">
     <div class="fbm-head">
       <div class="fbm-title">
         <FolderOpen size={16} />

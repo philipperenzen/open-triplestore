@@ -52,7 +52,13 @@
         </tr></thead>
         <tbody>
           {#each rows as r (r.ns)}
-            <tr class:active={r.ns === selectedNs} on:click={() => (selectedNs = r.ns)}>
+            <tr
+              class:active={r.ns === selectedNs}
+              tabindex="0"
+              aria-current={r.ns === selectedNs ? 'true' : undefined}
+              on:click={() => (selectedNs = r.ns)}
+              on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedNs = r.ns; } }}
+            >
               <td><code class="ns-iri">{r.ns}</code></td>
               <td>{r.prefix ? `${r.prefix}:` : '—'}</td>
               <td><span class="kpill kp-{r.kind}">{r.kind}</span></td>
