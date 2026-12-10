@@ -207,7 +207,7 @@ async function request(method, path, body = null, init: { signal?: AbortSignal }
     res = await fetch(withBase(path), opts);
   }
 
-  if (res.status === 401 && true /* always try refresh if 401 */) {
+  if (res.status === 401) {
     const wasAuthenticated = _accessToken !== null;
     const refreshed = await tryRefreshToken();
     if (refreshed) {
@@ -1475,7 +1475,7 @@ export async function bulkImport(
     await sleep(backoffDelayMs(res, attempt));
     res = await fetch(url, { method: 'POST', headers, body: fd });
   }
-  if (res.status === 401 && getRefreshToken()) {
+  if (res.status === 401) {
     const refreshed = await tryRefreshToken();
     if (refreshed) {
       const h2 = { ...headers, Authorization: `Bearer ${getAccessToken()}` };
@@ -1509,13 +1509,16 @@ export async function sparqlUpdate(update) {
   }
   // A 429 rejection happens before the update executes, so retrying is safe.
   let res = await fetchRetry429(withBase('/sparql'), { method: 'POST', headers: buildHeaders(), body: update });
-  if (res.status === 401 && getRefreshToken()) {
+  if (res.status === 401) {
+    const wasAuthenticated = getAccessToken() !== null;
     const refreshed = await tryRefreshToken();
     if (refreshed) {
       res = await fetchRetry429(withBase('/sparql'), { method: 'POST', headers: buildHeaders(), body: update });
     } else {
       clearTokens();
-      window.dispatchEvent(new CustomEvent('auth-expired'));
+      if (wasAuthenticated) {
+        window.dispatchEvent(new CustomEvent('auth-expired'));
+      }
     }
   }
   if (!res.ok) {
