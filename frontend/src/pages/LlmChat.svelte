@@ -494,7 +494,7 @@
   // syntax-highlighted for SPARQL/Turtle/JSON/XML. renderMarkdown sanitizes the
   // output with DOMPurify, so model output still cannot inject markup.
   function renderRich(text) {
-    return renderMarkdown(text || '', { breaks: true }).html;
+    return renderMarkdown(text || '', { breaks: true, externalMedia: 'link' }).html;
   }
 </script>
 

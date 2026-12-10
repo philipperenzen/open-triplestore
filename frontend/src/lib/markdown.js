@@ -70,11 +70,97 @@ function rewriteDocHref(href) {
   return m ? `/docs/${m[1]}${m[2] || ''}` : href;
 }
 
+// --- External media (chat) ---------------------------------------------------
+// Runs on the already-sanitized, inert DOMParser document (nothing in it loads),
+// so it needs no DOMPurify hook and cannot affect other DOMPurify users.
+
+// True when `value` would make the browser contact another origin. data:/blob:
+// are produced locally; anything else that is not http(s) fails closed.
+function isExternalUrl(value) {
+  if (!value || !String(value).trim()) return false;
+  try {
+    const u = new URL(String(value).trim(), window.location.href);
+    if (u.protocol === 'data:' || u.protocol === 'blob:') return false;
+    return u.origin !== window.location.origin;
+  } catch {
+    return true;
+  }
+}
+
+function srcsetUrls(value) {
+  return String(value || '')
+    .split(',')
+    .map((c) => c.trim().split(/\s+/)[0])
+    .filter(Boolean);
+}
+
+// A link that loads the media only on click. Text goes in via textContent.
+function mediaLink(doc, url, label) {
+  let web = false;
+  try {
+    web = /^https?:$/.test(new URL(url, window.location.href).protocol);
+  } catch { /* malformed: not a link */ }
+  if (!web) return doc.createTextNode(label || '');
+  const a = doc.createElement('a');
+  a.setAttribute('href', url);
+  a.setAttribute('target', '_blank');
+  a.setAttribute('rel', 'noopener noreferrer');
+  a.textContent = label || url;
+  return a;
+}
+
+function linkExternalMedia(doc) {
+  doc.querySelectorAll('img').forEach((img) => {
+    const src = img.getAttribute('src');
+    const set = srcsetUrls(img.getAttribute('srcset'));
+    const extSet = set.find(isExternalUrl);
+    if (isExternalUrl(src) || (!src && extSet)) {
+      const url = isExternalUrl(src) ? src : extSet;
+      img.replaceWith(mediaLink(doc, url, img.getAttribute('alt') || url));
+      return;
+    }
+    if (extSet) img.removeAttribute('srcset');
+  });
+
+  doc.querySelectorAll('source').forEach((el) => {
+    const parent = el.parentElement;
+    const urls = [el.getAttribute('src'), ...srcsetUrls(el.getAttribute('srcset'))];
+    const ext = urls.find(isExternalUrl);
+    if (!ext) return;
+    // Inside video/audio an outside source becomes a link after the player.
+    if (parent && /^(video|audio)$/i.test(parent.tagName) && !parent.hasAttribute('data-ext-link')) {
+      parent.setAttribute('data-ext-link', ext);
+    }
+    el.remove();
+  });
+
+  doc.querySelectorAll('track').forEach((el) => {
+    if (isExternalUrl(el.getAttribute('src'))) el.remove();
+  });
+
+  doc.querySelectorAll('video, audio').forEach((el) => {
+    const src = el.getAttribute('src');
+    const fallback = el.getAttribute('data-ext-link');
+    el.removeAttribute('data-ext-link');
+    if (isExternalUrl(el.getAttribute('poster'))) el.removeAttribute('poster');
+    const url = isExternalUrl(src) ? src : !src && fallback ? fallback : '';
+    if (url) el.replaceWith(mediaLink(doc, url, url));
+    else if (!src && !el.querySelector('source') && fallback) el.replaceWith(mediaLink(doc, fallback, fallback));
+  });
+
+  // Inline styles can fetch too (url(), image-set(), @import).
+  doc.querySelectorAll('[style]').forEach((el) => {
+    if (/url\s*\(|image-set\s*\(|@import/i.test(el.getAttribute('style') || '')) el.removeAttribute('style');
+  });
+}
+
 /**
  * Render a markdown string to sanitized HTML and a heading TOC.
  * @param {string} md - markdown source
- * @param {{ breaks?: boolean }} [opts] - `breaks: true` renders a single newline as
- *   a line break (chat-friendly); the default (false) is standard markdown for docs.
+ * @param {{ breaks?: boolean, externalMedia?: 'link' }} [opts] - `breaks: true` renders a
+ *   single newline as a line break (chat-friendly); the default (false) is standard
+ *   markdown for docs. `externalMedia: 'link'` (chat answers) turns images, video and
+ *   audio from another origin into links, so nothing is fetched until the user clicks.
  * @returns {{ html: string, headings: Array<{ id: string, text: string, level: number }> }}
  */
 export function renderMarkdown(md, opts = {}) {
@@ -101,6 +187,8 @@ export function renderMarkdown(md, opts = {}) {
     el.id = id;
     headings.push({ id, text, level: Number(el.tagName[1]) });
   });
+
+  if (opts.externalMedia === 'link') linkExternalMedia(doc);
 
   // Make built-in docs' relative `.md` links navigate in-app, and harden any
   // link that opens a new tab.
