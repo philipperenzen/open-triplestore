@@ -142,7 +142,9 @@ button, input, select, textarea { font: inherit; }
 }
 .btn-ghost:hover { background: white; border-color: var(--brand-300); color: var(--brand-700); box-shadow: var(--shadow-xs); }
 
-.btn-danger { background: linear-gradient(135deg, #f87171, #dc2626); color: white; box-shadow: 0 6px 14px rgba(220, 38, 38, 0.25); }
+/* Solid --danger-500 (#dc2626): white text 4.8:1 in both themes, 4.7:1 when
+   pressed. The old light-red start of the gradient was 2.8:1. */
+.btn-danger { background: var(--danger-500); color: white; box-shadow: 0 6px 14px rgba(220, 38, 38, 0.25); }
 .btn-danger:hover { box-shadow: 0 10px 20px rgba(220, 38, 38, 0.3); }
 
 /* ---- Forms ---- */
