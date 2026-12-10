@@ -4,6 +4,7 @@
   import { delayedLoading } from '../lib/delayedLoading';
   import { autofocus } from '../lib/actions/autofocus.js';
   import { browseTriples, browseSuggest, browseFacets, getDataset, getOrganisation, browseResource, listDatasets, listOrganisations, listDatasetVersions, listDatasetGraphs, nlToSparql, llmHealth, getViewerFeed, getGeoStatsBatch } from '../lib/api.js';
+  import { sortVersionsDesc } from '../lib/versions.js';
   import { shortenIRI, downloadFile, graphResultsToElements, loadPrefixCcPrefixes, normalizeGraphRole, graphRoleLabel, detectGeoBindings, triplesToResults } from '../lib/rdf-utils.js';
   import { iriDisplay, toggleIriDisplay } from '../lib/iriDisplay';
   import DataTable from '../components/DataTable.svelte';
@@ -755,18 +756,8 @@
       versionsByDs = { ...versionsByDs, [id]: [] };
     }
   }
-  function verParts(v) {
-    return String(v?.version ?? '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
-  }
   function sortedVersions(id) {
-    return (versionsByDs[id] || []).slice().sort((a, b) => {
-      const pa = verParts(a), pb = verParts(b);
-      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-        const x = pa[i] ?? 0, y = pb[i] ?? 0;
-        if (x !== y) return y - x;
-      }
-      return 0;
-    });
+    return sortVersionsDesc(versionsByDs[id] || []);
   }
   // Datasets in scope that actually have versions to choose from.
   $: versionableDatasets = scopedDatasetIds.filter(id => (versionsByDs[id] || []).length > 0);

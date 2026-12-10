@@ -2,6 +2,7 @@
   import { askConfirm } from '../lib/confirm';
   import { onMount, onDestroy } from 'svelte';
   import { sparqlQuery, datasetSparqlQuery, listDatasets, listOrganisations, listServices, listDatasetGraphs, listDatasetVersions, getDataset, getOrganisation, nlToSparql, sendLlmFeedback, llmHealth } from '../lib/api.js';
+  import { sortVersionsDesc, isLiveVersion } from '../lib/versions.js';
   import { graphResultsToElements, resultsToCsv, downloadFile, parseNTriplesToBindings, detectGeoBindings, resultsToViewerElements } from '../lib/rdf-utils.js';
   // GraphCanvas (cytoscape) and ViewerMap (maplibre + leaflet) load lazily the
   // first time their result tab is opened (graphCanvasMod/viewerMapMod below), so
@@ -455,21 +456,9 @@ LIMIT 25`;
     }
   }
 
-  function verParts(v) {
-    return String(v?.version ?? '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
-  }
-  $: scopeVersions = (scopeDatasetId ? (versionsByDataset[scopeDatasetId] || []) : [])
-    .slice()
-    .sort((a, b) => {
-      const pa = verParts(a), pb = verParts(b);
-      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-        const x = pa[i] ?? 0, y = pb[i] ?? 0;
-        if (x !== y) return y - x;
-      }
-      return 0;
-    });
+  $: scopeVersions = sortVersionsDesc(scopeDatasetId ? (versionsByDataset[scopeDatasetId] || []) : []);
 
-  $: versionActive = !!selectedVersion && !['live', 'latest', 'current'].includes(selectedVersion);
+  $: versionActive = !!selectedVersion && !isLiveVersion(selectedVersion);
 
   // Reset the version pin whenever the in-scope dataset changes, so a version
   // never silently carries over to a different dataset.

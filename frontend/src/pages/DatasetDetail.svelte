@@ -1,5 +1,6 @@
 <script>
   import { withBase, absoluteUrl } from '../lib/basePath';
+  import { sortVersionsDesc, isLiveVersion } from '../lib/versions.js';
   import { onMount, onDestroy } from 'svelte';
   import {
     getDataset,
@@ -785,17 +786,7 @@
   }
 
   // Versions sorted latest-first, for the picker shown next to the name.
-  function verParts(v) {
-    return String(v?.version ?? '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
-  }
-  $: pickerVersions = [...versions].sort((a, b) => {
-    const pa = verParts(a), pb = verParts(b);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const x = pa[i] ?? 0, y = pb[i] ?? 0;
-      if (x !== y) return y - x;
-    }
-    return 0;
-  });
+  $: pickerVersions = sortVersionsDesc(versions);
 
   // Map an N3.js term to the SPARQL-results JSON shape used by RdfTerm / graphResultsToElements.
   function n3TermToJson(t) {
@@ -858,7 +849,7 @@
 
   // When a real version is selected, explore tiles carry it via ?version= so the
   // SPARQL editor / browser / named graphs open scoped to that snapshot.
-  $: versionParam = (selectedVersion && !['live', 'latest', 'current'].includes(selectedVersion)) ? selectedVersion : '';
+  $: versionParam = (selectedVersion && !isLiveVersion(selectedVersion)) ? selectedVersion : '';
 
   async function handleMetadataSave(e) {
     savingDataset = true;
