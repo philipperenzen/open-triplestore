@@ -39,7 +39,7 @@ const PATTERNS: [string, RegExp][] = [
 const offenders = sourceFiles(SRC).flatMap((file) => {
   const rel = file.slice(SRC.length);
   return readFileSync(file, 'utf8')
-    .split('\n')
+    .split(/\r?\n/)
     .flatMap((line, i) => {
       const code = line.trim();
       if (code.startsWith('//') || code.startsWith('*')) return [];

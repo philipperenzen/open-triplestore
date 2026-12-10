@@ -24,6 +24,7 @@ const confirm = vi.hoisted(() => ({ askConfirm: vi.fn() }));
 vi.mock('../confirm', () => confirm);
 
 import AdminMaintenance from '../../pages/AdminMaintenance.svelte';
+import { expectGroupedNumber } from './localeNumber';
 
 const B1 = { id: 'backup-20261006T080000Z', created_at: '2026-10-06T08:00:00Z', software_version: '0.7.0', rdf_quad_count: 4200, encrypted: false };
 const B0 = { ...B1, id: 'backup-20261005T080000Z', created_at: '2026-10-05T08:00:00Z' };
@@ -126,7 +127,7 @@ describe('AdminMaintenance', () => {
     api.textSearchReindex.mockResolvedValue({ indexed: 100000 });
     const { findByTestId, getByRole } = render(AdminMaintenance);
     const status = await findByTestId('index-status');
-    expect(status.textContent).toContain('98,765');
+    expectGroupedNumber(status.textContent, 98765);
     expect(status.textContent).toContain('Writes waiting');
     await fireEvent.click(getByRole('button', { name: /Rebuild index/ }));
     await waitFor(() => expect(api.textSearchReindex).toHaveBeenCalled());

@@ -16,7 +16,7 @@ function rustGraphKindTokens(): string[] {
   if (!m) throw new Error(`enum GraphKind not found in ${MODELS_RS}`);
   const tokens: string[] = [];
   let rename: string | null = null;
-  for (const raw of m[1].split('\n')) {
+  for (const raw of m[1].split(/\r?\n/)) {
     const line = raw.replace(/\/\/.*$/, '').trim();
     const r = line.match(/^#\[serde\(rename = "([^"]+)"\)\]$/);
     if (r) {

@@ -14,6 +14,7 @@ const confirm = vi.hoisted(() => ({ askConfirm: vi.fn() }));
 vi.mock('../confirm', () => confirm);
 
 import LdesPublishPanel from '../../components/exchange/LdesPublishPanel.svelte';
+import { expectGroupedNumber } from './localeNumber';
 
 const OFF = {
   dataset_id: 'd1', enabled: false, configured: false, page_size: 100, polling_interval: 60, retention: null,
@@ -42,7 +43,7 @@ describe('LdesPublishPanel', () => {
     const { findByText, container } = render(LdesPublishPanel, { datasetId: 'd1' });
     await findByText('Publishing');
     expect(container.textContent).toContain('https://x.test/api/datasets/d1/ldes');
-    expect(container.textContent).toContain('1,234');
+    expectGroupedNumber(container.textContent, 1234);
     expect(container.textContent).toContain('Policy declared');
     expect(container.querySelector('form')).toBeNull();
   });

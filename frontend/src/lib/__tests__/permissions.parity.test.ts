@@ -15,7 +15,7 @@ function rustEnumVariants(name: string): string[] {
   const m = src.match(new RegExp(`pub enum ${name}\\s*\\{([^}]*)\\}`));
   if (!m) throw new Error(`enum ${name} not found in ${MODELS_RS}`);
   return m[1]
-    .split('\n')
+    .split(/\r?\n/)
     .map((l) => l.replace(/\/\/.*$/, '').trim())
     .filter((l) => /^[A-Z][A-Za-z0-9]*,?$/.test(l))
     .map((l) => l.replace(/,$/, ''))
