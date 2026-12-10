@@ -1,5 +1,5 @@
 <script>
-  import { onMount, onDestroy, createEventDispatcher } from 'svelte';
+  import { onMount, onDestroy, createEventDispatcher, tick } from 'svelte';
 
   /**
    * Portal-style context menu.
@@ -14,12 +14,20 @@
    * Items:
    *   { label: string, icon?: SvelteComponent, action: string, danger?: boolean, disabled?: boolean }
    *   { divider: true }
+   *
+   * Pass `anchor` (the button that opened the menu) when it was opened from the
+   * keyboard: the menu then opens below that button instead of at x/y, its
+   * first item takes focus, the arrow keys move between items, and Escape or
+   * choosing an item gives focus back to the button (not when the item opened
+   * a dialog). Without `anchor` (pointer use) the menu opens at x/y and leaves
+   * focus where it is.
    */
 
   export let visible = false;
   export let x = 0;
   export let y = 0;
   export let items = [];
+  export let anchor = null;
 
   const dispatch = createEventDispatcher();
 
@@ -29,10 +37,18 @@
     visible = false;
   }
 
-  function handleItem(item) {
+  function returnFocus() {
+    if (anchor && anchor.isConnected) anchor.focus();
+  }
+
+  async function handleItem(item) {
     if (item.disabled) return;
     dispatch('action', item.action);
     close();
+    // An action that opened a dialog leaves the user in that dialog: focus on
+    // the button would then sit behind it.
+    await tick();
+    if (!document.querySelector('[aria-modal="true"]')) returnFocus();
   }
 
   function onWindowClick(e) {
@@ -40,8 +56,33 @@
   }
 
   function onKeydown(e) {
-    if (e.key === 'Escape') close();
+    if (e.key !== 'Escape' || !visible) return;
+    close();
+    returnFocus();
   }
+
+  // Up/Down step through the items (wrapping), Home/End jump to the ends.
+  // Only reached while focus is inside the menu.
+  function onMenuKeydown(e) {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return onKeydown(e);
+    const list = [...menuEl.querySelectorAll('[role="menuitem"]')];
+    if (!list.length) return;
+    e.preventDefault();
+    const i = list.indexOf(document.activeElement);
+    const last = list.length - 1;
+    let next = 0;
+    if (e.key === 'ArrowDown') next = i < 0 || i === last ? 0 : i + 1;
+    else if (e.key === 'ArrowUp') next = i <= 0 ? last : i - 1;
+    else if (e.key === 'End') next = last;
+    list[next].focus();
+  }
+
+  async function focusFirstItem() {
+    await tick();
+    menuEl?.querySelector('[role="menuitem"]')?.focus();
+  }
+
+  $: if (visible && anchor) focusFirstItem();
 
   // Clamp to viewport
   function clampedPos(x, y) {
@@ -56,7 +97,14 @@
     };
   }
 
-  $: pos = clampedPos(x, y);
+  // Opened from the keyboard: just below the button that opened it, read each
+  // time the menu opens (the page may have scrolled in between).
+  function anchoredPos(el) {
+    const r = el.getBoundingClientRect();
+    return clampedPos(r.left, r.bottom);
+  }
+
+  $: pos = visible && anchor ? anchoredPos(anchor) : clampedPos(x, y);
 
   onMount(() => {
     window.addEventListener('click', onWindowClick, true);
@@ -76,7 +124,7 @@
     tabindex="-1"
     style="left:{pos.left}px; top:{pos.top}px"
     role="menu"
-    on:keydown={onKeydown}
+    on:keydown={onMenuKeydown}
   >
     {#each items as item}
       {#if item.divider}
