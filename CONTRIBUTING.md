@@ -80,10 +80,12 @@ optional `saml` feature.
 
 CI builds one explicit feature set, not `--all-features`: that would also turn on
 `sfcgal3d`, which needs the native SFCGAL ≥ 2.0 library (see
-[`docs/build-features.md`](docs/build-features.md)). Use the same set locally:
+[`docs/build-features.md`](docs/build-features.md)). Use the same set locally.
+It includes `saml`, so it needs the system libraries named above, and
+`test-utils`, so it compiles every test target:
 
 ```bash
-FEATURES=full,saml,test-utils,backup-encrypt,alerting,plugin-hello,plugin-accounts-dashboard
+FEATURES=full,saml,test-utils,backup-encrypt,alerting,plugin-hello,plugin-accounts-dashboard,plugin-postgres,plugin-mysql,plugin-mssql
 
 # Fast compile check (no binary)
 cargo check --features "$FEATURES"
@@ -95,8 +97,14 @@ cargo build
 # Format, lint, test — what CI runs; clippy warnings fail the build
 cargo fmt --all
 cargo clippy --workspace --all-targets --features "$FEATURES" -- -D warnings
-cargo test --workspace --features "$FEATURES"
+cargo test --workspace --features "$FEATURES" --locked
 ```
+
+`make ci` runs the same checks in one go (`cargo fmt --all --check`, clippy,
+the no-ignored-tests scan CI runs next to the tests, and the workspace tests),
+with the set in the Makefile's `CI_FEATURES`. A bare `cargo test`, or
+`make nextest` with its default features, skips the test targets that need
+`test-utils` and so runs fewer tests than CI.
 
 Drop `saml` from the set if you have no `libxmlsec1`.
 
@@ -112,6 +120,7 @@ cargo install cargo-watch cargo-nextest
 make watch        # rebuild + restart the server on every change
 make watch-check  # type-check only — the fastest feedback
 make nextest      # run tests in parallel (faster than cargo test)
+make ci           # format check, clippy and tests with the CI feature set
 ```
 
 The full build-performance guide — profiles, linker, Docker cache mounts, and
@@ -150,8 +159,7 @@ change.
 
 Before opening a PR, please make sure:
 
-- [ ] `cargo fmt --all` is clean and the clippy command above passes with `-D warnings`.
-- [ ] `cargo test --workspace` with the CI feature set passes (add/adjust tests for your change).
+- [ ] `make ci` passes: `cargo fmt --all --check` is clean, clippy passes with `-D warnings`, and `cargo test --workspace` passes with the CI feature set (add/adjust tests for your change).
 - [ ] Frontend changes pass `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build`.
 - [ ] Docs are updated when behaviour or APIs change.
 - [ ] Commits are signed off (`-s`) for the DCO.

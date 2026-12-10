@@ -1,4 +1,4 @@
-.PHONY: up down restart dev watch watch-check check dev-release build release nextest logs bench bench-baseline perf-check perf-check-selftest install-hooks
+.PHONY: up down restart dev watch watch-check check dev-release build release nextest ci logs bench bench-baseline perf-check perf-check-selftest install-hooks
 
 PORT ?= 7878
 
@@ -15,6 +15,12 @@ DOCKER_COMPOSE ?= docker compose
 # openssl`, then see the libxml2 note in docs/development.md). Build it with
 # `make dev FEATURES=full,saml`.
 FEATURES ?= full
+
+# The feature set CI's clippy and test steps use (.github/workflows/ci.yml).
+# Not `--all-features`: that also turns on `sfcgal3d`, which needs the native
+# SFCGAL library. It includes `saml`, so it needs the system libraries
+# described above, and `test-utils`, so it compiles every test target.
+CI_FEATURES ?= full,saml,test-utils,backup-encrypt,alerting,plugin-hello,plugin-accounts-dashboard,plugin-postgres,plugin-mysql,plugin-mssql
 
 ## Start containers in the background
 up:
@@ -73,9 +79,20 @@ release:
 ## Run the test suite with cargo-nextest — faster, better parallelism + output.
 ## Needs cargo-nextest (`cargo install cargo-nextest`). Note: nextest does not run
 ## doctests; run those with `cargo test --doc --features full` when needed.
+## With the default FEATURES=full the test targets that require `test-utils` are
+## skipped; include them with `make nextest FEATURES='$(CI_FEATURES)'`.
 nextest:
 	@command -v cargo-nextest >/dev/null 2>&1 || { echo "cargo-nextest not found — run: cargo install cargo-nextest"; exit 1; }
 	cargo nextest run --features "$(FEATURES)"
+
+## Run what CI's backend job runs for format, lint and tests: rustfmt check,
+## clippy with -D warnings, the no-ignored-tests scan, and the whole workspace
+## test suite with CI_FEATURES. Needs the system libraries in CONTRIBUTING.md.
+ci:
+	cargo fmt --all --check
+	cargo clippy --workspace --all-targets --features "$(CI_FEATURES)" -- -D warnings
+	scripts/no-ignored-tests.sh
+	cargo test --workspace --features "$(CI_FEATURES)" --locked
 
 ## Run the full Criterion benchmark suite
 # Needs a native build — fails on Windows (missing GEOS/pkg-config); build via

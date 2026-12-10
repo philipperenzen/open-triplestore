@@ -2,7 +2,10 @@
 # ═══════════════════════════════════════════════════════════════════════════════
 # Test runner for open-triplestore
 #
-# Runs all test categories and reports results:
+# Runs the unit tests and six named conformance/benchmark suites, with default
+# features, and reports results. This is NOT the whole test suite (the tests/
+# directory has far more integration test targets, and some need the
+# `test-utils` feature); `make ci` runs what CI runs. What this script runs:
 #   1. Unit tests (src/**/*.rs #[test] blocks)
 #   2. Original integration tests (tests/integration_test.rs)
 #   3. W3C SPARQL 1.1 conformance (tests/w3c_sparql11_conformance.rs)
@@ -20,7 +23,7 @@
 #
 # Usage:
 #   ./scripts/run_tests.sh [--unit] [--integration] [--w3c] [--geo] [--bench] [--scope] [--all]
-#   Default: runs all tests
+#   Default: runs everything listed above (not the whole suite; see `make ci`)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 set -euo pipefail

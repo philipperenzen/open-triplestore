@@ -143,7 +143,7 @@ ship as a patch off the affected stable line.
    release, you can instead fix it there and cut a normal `patch` release.)
 
 2. **Fix and add a regression test.** Every security fix lands with a test that the CI
-   **`security`** test filter finds. CI runs `cargo test --all-features security` as a
+   **`security`** test filter finds. CI runs `cargo test security` with its feature set as a
    named gate and **fails if fewer than ~40 security tests run**, so a renamed or moved
    test can't silently drop coverage. Keep the word `security` in the test or module
    name. Add a `### Security` entry to `[Unreleased]`, with a CVE reference where one

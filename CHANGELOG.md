@@ -304,6 +304,18 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **The documented local checks match what CI runs** (docs and tooling only).
+  `CONTRIBUTING.md` said to use the same feature set locally but left out
+  `plugin-postgres`, `plugin-mysql` and `plugin-mssql`, which CI's clippy and
+  test steps include, so a change could pass locally and fail CI. A bare
+  `cargo test` and `make nextest` (default `FEATURES=full`) also skip the test
+  targets that need `test-utils` without saying so, and `README.md` and
+  `scripts/run_tests.sh` called themselves "all tests". `make ci` now runs the
+  format check, clippy with `-D warnings`, the no-ignored-tests scan and the
+  workspace tests with the CI feature set (`CI_FEATURES` in the Makefile);
+  the contributing guide, its PR checklist and the pull-request template, the
+  README, `docs/development.md` and the header of `scripts/run_tests.sh` say
+  what each command covers.
 - **A requirement profile is read with its base in datasource dry-runs,
   datasource runs and repair too.** These three validated one shapes graph at
   a time, so a requirement profile used there was checked without its base,
