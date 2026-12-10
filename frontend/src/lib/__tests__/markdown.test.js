@@ -210,3 +210,39 @@ describe('renderMarkdown externalMedia: "link" sweeps remaining loading attribut
     expect(html).toContain('background="https://evil.example/t.png"');
   });
 });
+
+describe('renderMarkdown externalMedia: "link" style and nested anchors', () => {
+  const chat = (md) => renderMarkdown(md, { breaks: true, externalMedia: 'link' }).html;
+  const dom = (html) => new DOMParser().parseFromString(html, 'text/html').body;
+
+  it('drops style attributes that use CSS escapes', () => {
+    for (const st of ['background:u\\72l(https://evil.example/bg.png)', 'background:\\75rl(https://evil.example/b.png)', 'background:ur\\6c (https://evil.example/b.png)', 'background:u\\000072l(https://evil.example/b.png)']) {
+      const body = dom(chat(`<p style="${st}">x</p>`));
+      expect(body.querySelector('p').hasAttribute('style')).toBe(false);
+    }
+  });
+
+  it('drops style attributes using image(), cross-fade() or src()', () => {
+    for (const fn of ['image', 'cross-fade', 'src', 'IMAGE-SET']) {
+      const body = dom(chat(`<p style="background:${fn}(x)">x</p>`));
+      expect(body.querySelector('p').hasAttribute('style')).toBe(false);
+    }
+  });
+
+  it('keeps harmless styles', () => {
+    const body = dom(chat('<p style="color: rgb(1, 2, 3); text-align: right">x</p>'));
+    expect(body.querySelector('p').getAttribute('style')).toBe('color: rgb(1, 2, 3); text-align: right');
+  });
+
+  it('keeps styles unchanged in the documentation render', () => {
+    expect(renderMarkdown('<p style="background:u\\72l(https://evil.example/b.png)">x</p>').html).toContain('style=');
+  });
+
+  it('does not nest an anchor inside an anchor', () => {
+    const body = dom(chat('[![x](https://evil.example/md.png)](https://evil.example/page)'));
+    expect(body.querySelectorAll('a').length).toBe(1);
+    const a = body.querySelector('a');
+    expect(a.getAttribute('href')).toBe('https://evil.example/page');
+    expect(a.textContent).toBe('x');
+  });
+});

@@ -95,7 +95,9 @@ function srcsetUrls(value) {
 }
 
 // A link that loads the media only on click. Text goes in via textContent.
-function mediaLink(doc, url, label) {
+function mediaLink(doc, url, label, host) {
+  // Already inside a link: plain text, the surrounding link is the click target.
+  if (host && host.closest('a')) return doc.createTextNode(label || url);
   let web = false;
   try {
     web = /^https?:$/.test(new URL(url, window.location.href).protocol);
@@ -116,7 +118,7 @@ function linkExternalMedia(doc) {
     const extSet = set.find(isExternalUrl);
     if (isExternalUrl(src) || (!src && extSet)) {
       const url = isExternalUrl(src) ? src : extSet;
-      img.replaceWith(mediaLink(doc, url, img.getAttribute('alt') || url));
+      img.replaceWith(mediaLink(doc, url, img.getAttribute('alt') || url, img));
       return;
     }
     if (extSet) img.removeAttribute('srcset');
@@ -144,14 +146,14 @@ function linkExternalMedia(doc) {
     el.removeAttribute('data-ext-link');
     if (isExternalUrl(el.getAttribute('poster'))) el.removeAttribute('poster');
     const url = isExternalUrl(src) ? src : !src && fallback ? fallback : '';
-    if (url) el.replaceWith(mediaLink(doc, url, url));
+    if (url) el.replaceWith(mediaLink(doc, url, url, el));
   });
 
   // Fail closed: whatever else can fetch (<input type="image">, legacy
   // `background` on table cells, ...) loses any external loading attribute.
   doc.querySelectorAll('input[type="image" i]').forEach((el) => {
     const src = el.getAttribute('src');
-    if (isExternalUrl(src)) el.replaceWith(mediaLink(doc, src, el.getAttribute('alt') || src));
+    if (isExternalUrl(src)) el.replaceWith(mediaLink(doc, src, el.getAttribute('alt') || src, el));
   });
   doc.querySelectorAll('*').forEach((el) => {
     for (const name of ['src', 'poster', 'background', 'lowsrc', 'dynsrc']) {
@@ -160,9 +162,11 @@ function linkExternalMedia(doc) {
     if (srcsetUrls(el.getAttribute('srcset')).some(isExternalUrl)) el.removeAttribute('srcset');
   });
 
-  // Inline styles can fetch too (url(), image-set(), @import).
+  // Inline styles can fetch too. Fail closed: any backslash (CSS escapes can
+  // spell `url(` as `u:l(`) or any fetching function / @import drops the style.
   doc.querySelectorAll('[style]').forEach((el) => {
-    if (/url\s*\(|image-set\s*\(|@import/i.test(el.getAttribute('style') || '')) el.removeAttribute('style');
+    const st = el.getAttribute('style') || '';
+    if (st.includes('\\') || /(?:url|image-set|image|cross-fade|src)\s*\(|@import/i.test(st)) el.removeAttribute('style');
   });
 }
 
