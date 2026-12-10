@@ -267,12 +267,6 @@ input[type="radio"]:not(.sr-only) {
   cursor: pointer;
 }
 
-input[type="checkbox"]:focus-visible,
-input[type="radio"]:focus-visible {
-  outline: 2px solid rgba(31, 152, 151, 0.6);
-  outline-offset: 2px;
-}
-
 input[type="checkbox"]:disabled,
 input[type="radio"]:disabled {
   cursor: not-allowed;

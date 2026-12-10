@@ -333,11 +333,17 @@ kbd {
 .empty-state svg { color: var(--ink-300); }
 .empty-state strong { color: var(--ink-700); font-size: 1rem; }
 
-/* Focus ring for keyboard users */
+/* Focus ring for keyboard users: one solid 2px ring with a 2px gap, on every
+   focusable element. --brand-700 is the dark teal in light mode (#1f5f6d,
+   5.9:1 or better against the canvas, cards and white) and flips to the light
+   teal in dark mode (#7ED6D0, 9.2:1 or better against the dark surfaces).
+   It is an outline rather than a box-shadow because `.btn`, the inputs and
+   many components set their own box-shadow, which used to wipe the ring out.
+   `!important` because some 75 component styles say `outline: none` on focus;
+   a keyboard user has to see where they are on every one of them. */
 :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(126, 214, 208, 0.45);
-  border-radius: 6px;
+  outline: 2px solid var(--brand-700) !important;
+  outline-offset: 2px !important;
 }
 
 @media (max-width: 720px) {
