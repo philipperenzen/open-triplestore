@@ -32,7 +32,14 @@
       </tr></thead>
       <tbody>
         {#each properties as p (p.iri)}
-          <tr class:active={p.iri === selectedIri} data-prop-iri={p.iri} on:click={() => (selectedIri = p.iri)}>
+          <tr
+            class:active={p.iri === selectedIri}
+            data-prop-iri={p.iri}
+            tabindex="0"
+            aria-selected={p.iri === selectedIri}
+            on:click={() => (selectedIri = p.iri)}
+            on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedIri = p.iri; } }}
+          >
             <td><strong>{p.label || shortenIRI(p.iri)}</strong>
               <div class="muted">{shortenIRI(p.iri)}</div>
             </td>

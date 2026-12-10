@@ -235,6 +235,19 @@
     previewAsset = asset;
   }
 
+  // Keyboard twin of the mouse flow: Space selects (Shift/Ctrl extend it as a
+  // click would), Enter opens, exactly like a double click.
+  function fileKey(e, asset) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === ' ') { e.preventDefault(); clickFile(e, asset); }
+    else if (e.key === 'Enter') { e.preventDefault(); dblClickFile(asset); }
+  }
+
+  function folderKey(e, row) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPath(row.path); }
+  }
+
   function toggleSelectAll() {
     selected = selected.size === fileRows.length
       ? new Set()
@@ -844,13 +857,13 @@
       {:else if view === 'grid'}
         <div class="fb-grid">
           {#each folderRows as row (row.path)}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
               class="fb-tile fb-tile-folder"
               class:fb-drop-hint={dropFolderTarget === row.path}
               role="button"
               tabindex="0"
               on:click={() => setPath(row.path)}
+              on:keydown={(e) => folderKey(e, row)}
               on:contextmenu={(e) => openCtx(e, { type: 'folder', row })}
               on:dragover={(e) => folderDragOver(e, row.path)}
               on:drop={(e) => folderDrop(e, row.path)}
@@ -869,14 +882,15 @@
             </div>
           {/each}
           {#each fileRows as asset (asset.id)}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
               class="fb-tile"
               class:selected={selected.has(asset.id)}
               role="button"
               tabindex="0"
+              aria-pressed={selected.has(asset.id)}
               draggable={canWrite && mode === 'manage'}
               on:click={(e) => clickFile(e, asset)}
+              on:keydown={(e) => fileKey(e, asset)}
               on:dblclick={() => dblClickFile(asset)}
               on:contextmenu={(e) => openCtx(e, { type: 'file', asset })}
               on:dragstart={(e) => dragStartFile(e, asset)}
@@ -927,7 +941,10 @@
               <tr
                 class="fb-row fb-row-folder"
                 class:fb-drop-hint={dropFolderTarget === row.path}
+                role="row"
+                tabindex="0"
                 on:click={() => setPath(row.path)}
+                on:keydown={(e) => folderKey(e, row)}
                 on:contextmenu={(e) => openCtx(e, { type: 'folder', row })}
                 on:dragover={(e) => folderDragOver(e, row.path)}
                 on:drop={(e) => folderDrop(e, row.path)}
@@ -956,8 +973,12 @@
               <tr
                 class="fb-row"
                 class:selected={selected.has(asset.id)}
+                role="row"
+                tabindex="0"
+                aria-selected={selected.has(asset.id)}
                 draggable={canWrite && mode === 'manage'}
                 on:click={(e) => clickFile(e, asset)}
+                on:keydown={(e) => fileKey(e, asset)}
                 on:dblclick={() => dblClickFile(asset)}
                 on:contextmenu={(e) => openCtx(e, { type: 'file', asset })}
                 on:dragstart={(e) => dragStartFile(e, asset)}
