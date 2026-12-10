@@ -262,19 +262,20 @@ fn local_name(iri: &str) -> &str {
     &iri[cut..]
 }
 
+/// `s` cut to at most `MAX_TEXT_LEN` bytes, on a char boundary.
+fn truncate_text(s: &str) -> &str {
+    let mut end = s.len().min(MAX_TEXT_LEN);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 fn push_text(bucket: &mut Vec<String>, value: &str) {
     if bucket.len() >= MAX_LITERALS_PER_BUCKET || value.trim().is_empty() {
         return;
     }
-    let mut v = value.trim().to_string();
-    if v.len() > MAX_TEXT_LEN {
-        // Truncate on a char boundary.
-        let mut end = MAX_TEXT_LEN;
-        while !v.is_char_boundary(end) {
-            end -= 1;
-        }
-        v.truncate(end);
-    }
+    let v = truncate_text(value.trim()).to_string();
     if !bucket.contains(&v) {
         bucket.push(v);
     }
@@ -320,7 +321,7 @@ fn vocab_text_of(title: &str, description: &str, tags: &[String]) -> String {
     s.push_str(title);
     if !description.is_empty() {
         s.push('\n');
-        s.push_str(&description[..description.len().min(MAX_TEXT_LEN)]);
+        s.push_str(truncate_text(description));
     }
     for t in tags {
         s.push('\n');
@@ -630,6 +631,27 @@ pub fn extract_platform_terms(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vocab_text_truncates_a_description_on_a_char_boundary() {
+        // `é` is two bytes and straddles byte 400.
+        let description = "a".repeat(MAX_TEXT_LEN - 1) + "é";
+        let text = vocab_text_of("t", &description, &[]);
+        assert_eq!(text, format!("t\n{}", "a".repeat(MAX_TEXT_LEN - 1)));
+    }
+
+    #[test]
+    fn vocab_text_keeps_a_short_description_whole() {
+        let text = vocab_text_of("t", "short é", &["tag".to_string()]);
+        assert_eq!(text, "t\nshort é\ntag");
+    }
+
+    #[test]
+    fn vocab_text_keeps_a_description_of_exactly_the_limit() {
+        let description = "a".repeat(MAX_TEXT_LEN);
+        let text = vocab_text_of("t", &description, &[]);
+        assert_eq!(text, format!("t\n{description}"));
+    }
 
     #[test]
     fn local_name_extraction() {
