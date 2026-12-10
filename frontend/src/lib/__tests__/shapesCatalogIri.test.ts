@@ -6,8 +6,10 @@
  * ending in `/shapes` were indistinguishable, and `sh:NodeShape` read as plain
  * "NodeShape". It also offered no way back to the full IRI on the chips.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
+import { init, addMessages } from 'svelte-i18n';
+import en from '../i18n/en.json';
 import ShapesCatalog from '../../components/ShapesCatalog.svelte';
 
 const GRAPH = 'https://data.example/shapes/building';
@@ -36,6 +38,12 @@ vi.mock('../api.js', () => ({
   registerShapeGraph: vi.fn(),
   getShapeGraphTurtle: vi.fn(),
 }));
+
+// The catalog's own texts come from the catalogue, so it needs a locale to render.
+beforeAll(() => {
+  addMessages('en', en as never);
+  init({ fallbackLocale: 'en', initialLocale: 'en' });
+});
 
 /** Render, then open the single source graph so its shapes load. */
 async function openGraph() {

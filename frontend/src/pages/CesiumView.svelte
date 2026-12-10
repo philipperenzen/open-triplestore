@@ -5,6 +5,7 @@
   // 3D failure modes the 2D explorer works around.
   import { Link } from '../lib/router/index.js';
   import { ChevronLeft, Boxes } from 'lucide-svelte';
+  import { t } from 'svelte-i18n';
   import CesiumViewer from '../components/viewer/CesiumViewer.svelte';
 
   export let id = '';
@@ -14,9 +15,9 @@
   <div class="page-head">
     <Link to={`/datasets/${id}/viewer`} class="btn btn-sm">
       <ChevronLeft size={16} />
-      Back to explorer
+      {$t('pages.cesiumView.backToExplorer')}
     </Link>
-    <h1><Boxes size={18} /> 3D Tiles viewer</h1>
+    <h1><Boxes size={18} /> {$t('pages.cesiumView.title')}</h1>
   </div>
 
   <section class="canvas">

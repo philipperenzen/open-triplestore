@@ -2816,7 +2816,11 @@
       "groupYours": "Your shape graphs",
       "groupStandards": "Standards",
       "sourceStandard": "standard",
-      "sourceStandardTitle": "Built-in standard shapes bundled with Open Triplestore"
+      "sourceStandardTitle": "Built-in standard shapes bundled with Open Triplestore",
+      "sourceManual": "manual",
+      "sourceDerived": "derived",
+      "sourceImported": "imported",
+      "sourceAi": "ai"
     },
     "vocabularyDetail": {
       "createDraftPrompt": "Create a new draft from v{version}.\n\nEnter the new version string:",
@@ -3254,6 +3258,10 @@
       "deny": "Cancel",
       "redirecting": "Returning to the app…"
     },
+    "cesiumView": {
+      "backToExplorer": "Back to explorer",
+      "title": "3D Tiles viewer"
+    },
     "files": {
       "title": "Files",
       "detail": "Browse, organise and share every dataset's documents, images, 3D models and other files.",
@@ -3264,7 +3272,10 @@
       "chooseHint": "Every dataset has its own file library for documents, images, 3D models and more.",
       "searchDatasets": "Search datasets…",
       "noMatches": "No datasets match your search",
-      "noDatasets": "No datasets available yet"
+      "noDatasets": "No datasets available yet",
+      "visibilityPublic": "public",
+      "visibilityMembers": "members",
+      "visibilityPrivate": "private"
     },
     "sources": {
       "heading": "SQL sources",
@@ -4692,7 +4703,62 @@
       "added": "Added {count} {count, plural, one {shape} other {shapes}}",
       "created": "Created \"{name}\" with {count} {count, plural, one {shape} other {shapes}}",
       "registered": "Registered \"{name}\"",
-      "showMoreShapes": "Show {count} more ({remaining} left)"
+      "showMoreShapes": "Show {count} more ({remaining} left)",
+      "filterPlaceholder": "Filter graphs — and shapes within an open graph…",
+      "kindFilterLabel": "Filter by shape type",
+      "kindBoth": "Both",
+      "kindNode": "Node",
+      "kindProperty": "Property",
+      "kindBothTitle": "Show both node and property shapes",
+      "kindNodeTitle": "Show only node shapes (sh:NodeShape)",
+      "kindPropertyTitle": "Show only property shapes (sh:PropertyShape)",
+      "summaryGraphs": "{count, plural, one {# graph} other {# graphs}}",
+      "summaryNodeShapes": "{count, plural, one {# node shape} other {# node shapes}}",
+      "summaryPropertyShapes": "{count, plural, one {# property shape} other {# property shapes}}",
+      "summaryAllShapes": "{count, plural, one {# shape} other {# shapes}} ({nodes} node · {properties} property)",
+      "nodeShapeNoun": "{count, plural, one {node shape} other {node shapes}}",
+      "propertyShapeNoun": "{count, plural, one {property shape} other {property shapes}}",
+      "groupBreakdownNode": "({nodes} node)",
+      "groupBreakdownBoth": "({nodes} node · {properties} prop)",
+      "selectedCount": "{count} selected",
+      "addToThisGraph": "Add to this shape graph",
+      "newFromSelection": "New shape graph from selection",
+      "addToExistingOption": "Add to existing…",
+      "loadingSources": "Loading shape sources…",
+      "noShapesFound": "No SHACL shapes found in any graph yet.",
+      "noGraphsMatch": "No graphs match your filter.",
+      "showShapesTitle": "Show shapes",
+      "notInLibrary": "not in Library",
+      "register": "Register",
+      "registerTitle": "Adopt this graph as a shape graph",
+      "viewer": "Viewer",
+      "viewerTitle": "Open these shapes in the configured graph viewer",
+      "loadingShapes": "loading shapes…",
+      "noShapesMatch": "No shapes match the filter in this graph.",
+      "selectAll": "Select all ({count})",
+      "selectAllMatching": "Select all matching ({count})",
+      "deselectAll": "Deselect all ({count})",
+      "deselectAllMatching": "Deselect all matching ({count})"
+    },
+    "cesiumViewer": {
+      "ariaLabel": "3D tiles viewer",
+      "loading": "Loading 3D tiles…",
+      "emptyTitle": "No 3D-Tiles geometry yet",
+      "emptySub": "This dataset has no streamable 3D-Tiles content — try the Map view for its other geometry.",
+      "hint": "Click a building to inspect its linked data",
+      "baseImagery": "Base imagery",
+      "streetMap": "Street map",
+      "satellite": "Satellite imagery",
+      "openFullScreen": "Open full screen",
+      "resetView": "Reset view",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "featureProperties": "Feature properties",
+      "askSpark": "Ask Spark to explain",
+      "noProperties": "No properties found.",
+      "blankNodeTitle": "Blank node (not dereferenceable)",
+      "initFailed": "Failed to initialise the 3D viewer.",
+      "queryFailed": "Query failed."
     },
     "shapeBuilder": {
       "nodeKind": {

@@ -90,6 +90,22 @@
     return true;
   });
 
+  // The translate function is passed in so the template re-renders on a locale
+  // switch; a value the catalogue does not know is shown as it is.
+  function sourceLabel(value, tr) {
+    if (value === 'manual') return tr('pages.shapeLibrary.sourceManual');
+    if (value === 'derived') return tr('pages.shapeLibrary.sourceDerived');
+    if (value === 'imported') return tr('pages.shapeLibrary.sourceImported');
+    if (value === 'ai') return tr('pages.shapeLibrary.sourceAi');
+    return value;
+  }
+  function visibilityLabel(value, tr) {
+    if (value === 'public') return tr('pages.shapeLibrary.visibilityPublic');
+    if (value === 'members') return tr('pages.shapeLibrary.visibilityMembers');
+    if (value === 'private') return tr('pages.shapeLibrary.visibilityPrivate');
+    return value;
+  }
+
   // Standards are seeded with 'standard'/'builtin' tags (their record source
   // is 'imported'); tags are the display signal that separates them from the
   // user's own shape graphs.
@@ -224,7 +240,7 @@
         <h4>{$t('pages.shapeLibrary.facetSource')}</h4>
         {#each sources as f}
           <button class="facet" class:active={sourceFilter.has(f.value)} on:click={() => (sourceFilter = toggle(sourceFilter, f.value))}>
-            <span class="facet-label">{f.value}</span>
+            <span class="facet-label">{sourceLabel(f.value, $t)}</span>
             <span class="facet-count">{f.count}</span>
           </button>
         {:else}
@@ -237,7 +253,7 @@
           <button class="facet" class:active={visibilityFilter.has(f.value)} on:click={() => (visibilityFilter = toggle(visibilityFilter, f.value))}>
             <span class="facet-label">
               {#if f.value === 'public'}<Globe size={11} />{:else if f.value === 'members'}<Users size={11} />{:else}<Lock size={11} />{/if}
-              {f.value}
+              {visibilityLabel(f.value, $t)}
             </span>
             <span class="facet-count">{f.count}</span>
           </button>
@@ -298,7 +314,7 @@
                     <span class="chip chip-source chip-source-{set.source}"
                       title={set.source === 'imported' ? $t('pages.shapeLibrary.sourceImportedTitle') : undefined}>
                       {#if set.source === 'ai'}<Sparkles size={10} />{/if}
-                      {set.source}
+                      {sourceLabel(set.source, $t)}
                     </span>
                   {/if}
                   {#if set.status}<span class="chip chip-status chip-status-{set.status}">{set.status}</span>{/if}

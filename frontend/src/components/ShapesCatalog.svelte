@@ -218,91 +218,95 @@
   <div class="cat-toolbar">
     <div class="search-wrap">
       <Search size={14} />
-      <input class="search-input" placeholder="Filter graphs — and shapes within an open graph…" bind:value={search} />
-      {#if search}<button class="icon-btn" on:click={() => (search = '')} title="Clear"><X size={13} /></button>{/if}
+      <input class="search-input" placeholder={$t('components.shapesCatalog.filterPlaceholder')} bind:value={search} />
+      {#if search}<button class="icon-btn" on:click={() => (search = '')} title={$t('system.clear')}><X size={13} /></button>{/if}
     </div>
-    <div class="kind-seg" role="group" aria-label="Filter by shape type">
-      <button class="seg" class:active={kindFilter === 'all'} on:click={() => (kindFilter = 'all')} title="Show both node and property shapes">Both</button>
-      <button class="seg" class:active={kindFilter === 'node'} on:click={() => (kindFilter = 'node')} title="Show only node shapes (sh:NodeShape)"><span class="kind kind-node">N</span> Node</button>
-      <button class="seg" class:active={kindFilter === 'property'} on:click={() => (kindFilter = 'property')} title="Show only property shapes (sh:PropertyShape)"><span class="kind kind-property">P</span> Property</button>
+    <div class="kind-seg" role="group" aria-label={$t('components.shapesCatalog.kindFilterLabel')}>
+      <button class="seg" class:active={kindFilter === 'all'} on:click={() => (kindFilter = 'all')} title={$t('components.shapesCatalog.kindBothTitle')}>{$t('components.shapesCatalog.kindBoth')}</button>
+      <button class="seg" class:active={kindFilter === 'node'} on:click={() => (kindFilter = 'node')} title={$t('components.shapesCatalog.kindNodeTitle')}><span class="kind kind-node">N</span> {$t('components.shapesCatalog.kindNode')}</button>
+      <button class="seg" class:active={kindFilter === 'property'} on:click={() => (kindFilter = 'property')} title={$t('components.shapesCatalog.kindPropertyTitle')}><span class="kind kind-property">P</span> {$t('components.shapesCatalog.kindProperty')}</button>
     </div>
     {#if graphs.length}
       <span class="summary-line">
-        {filteredGraphs.length} graph{filteredGraphs.length === 1 ? '' : 's'} ·
-        {#if kindFilter === 'node'}{totalNode.toLocaleString()} node shape{totalNode === 1 ? '' : 's'}
-        {:else if kindFilter === 'property'}{totalProperty.toLocaleString()} property shape{totalProperty === 1 ? '' : 's'}
-        {:else}{(totalNode + totalProperty).toLocaleString()} shapes ({totalNode.toLocaleString()} node · {totalProperty.toLocaleString()} property){/if}
+        {$t('components.shapesCatalog.summaryGraphs', { values: { count: filteredGraphs.length } })} ·
+        {#if kindFilter === 'node'}{$t('components.shapesCatalog.summaryNodeShapes', { values: { count: totalNode } })}
+        {:else if kindFilter === 'property'}{$t('components.shapesCatalog.summaryPropertyShapes', { values: { count: totalProperty } })}
+        {:else}{$t('components.shapesCatalog.summaryAllShapes', { values: { count: totalNode + totalProperty, nodes: totalNode.toLocaleString(), properties: totalProperty.toLocaleString() } })}{/if}
       </span>
     {/if}
   </div>
 
   {#if selected.size}
     <div class="action-bar">
-      <span class="sel-count"><Check size={13} /> {selected.size} selected</span>
+      <span class="sel-count"><Check size={13} /> {$t('components.shapesCatalog.selectedCount', { values: { count: selected.size } })}</span>
       {#if picker}
         <button class="btn btn-sm" on:click={addToTarget} disabled={busy}>
-          {#if busy}<Loader2 size={13} class="spin" />{:else}<FolderInput size={13} />{/if} Add to this shape graph
+          {#if busy}<Loader2 size={13} class="spin" />{:else}<FolderInput size={13} />{/if} {$t('components.shapesCatalog.addToThisGraph')}
         </button>
       {:else}
-        <button class="btn btn-sm" on:click={createFromSelection} disabled={busy}><Plus size={13} /> New shape graph from selection</button>
+        <button class="btn btn-sm" on:click={createFromSelection} disabled={busy}><Plus size={13} /> {$t('components.shapesCatalog.newFromSelection')}</button>
         <div class="add-existing">
-          <Select bind:value={addTargetId} options={[{ value: '', label: 'Add to existing…' }, ...shapeGraphs.map((s) => ({ value: s.id, label: s.name }))]} />
-          <button class="btn btn-sm btn-ghost" on:click={addToExisting} disabled={busy || !addTargetId}><FolderInput size={13} /> Add</button>
+          <Select bind:value={addTargetId} options={[{ value: '', label: $t('components.shapesCatalog.addToExistingOption') }, ...shapeGraphs.map((s) => ({ value: s.id, label: s.name }))]} />
+          <button class="btn btn-sm btn-ghost" on:click={addToExisting} disabled={busy || !addTargetId}><FolderInput size={13} /> {$t('system.add')}</button>
         </div>
       {/if}
-      <button class="btn btn-sm btn-ghost" on:click={() => (selected = new Set())}>Clear</button>
+      <button class="btn btn-sm btn-ghost" on:click={() => (selected = new Set())}>{$t('system.clear')}</button>
     </div>
   {/if}
 
   {#if error}<div class="error">{error}</div>{/if}
   {#if loading}
-    <div class="placeholder"><Loader2 size={22} class="spin" /> Loading shape sources…</div>
+    <div class="placeholder"><Loader2 size={22} class="spin" /> {$t('components.shapesCatalog.loadingSources')}</div>
   {:else if filteredGraphs.length === 0}
     <div class="placeholder">
       <Layers size={36} strokeWidth={1.2} />
-      <p>{graphs.length === 0 ? 'No SHACL shapes found in any graph yet.' : 'No graphs match your filter.'}</p>
+      <p>{graphs.length === 0 ? $t('components.shapesCatalog.noShapesFound') : $t('components.shapesCatalog.noGraphsMatch')}</p>
     </div>
   {:else}
     {#each filteredGraphs as g (g.graph)}
       <div class="graph-group">
         <div class="group-head">
-          <button class="expander" on:click={() => toggleExpand(g)} title="Show shapes">
+          <button class="expander" on:click={() => toggleExpand(g)} title={$t('components.shapesCatalog.showShapesTitle')}>
             {#if expanded.has(g.graph)}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
           </button>
           <Layers size={13} class="grp-icon" />
           <code class="grp-iri" title={g.graph} on:click={() => toggleExpand(g)} role="presentation">{shortenIRI(g.graph)}</code>
           {#if kindFilter === 'node'}
-            <span class="grp-counts">{(g.node_count || 0).toLocaleString()} <span class="dim">node shape{g.node_count === 1 ? '' : 's'}</span></span>
+            <span class="grp-counts">{(g.node_count || 0).toLocaleString()} <span class="dim">{$t('components.shapesCatalog.nodeShapeNoun', { values: { count: g.node_count || 0 } })}</span></span>
           {:else if kindFilter === 'property'}
-            <span class="grp-counts">{(g.property_count || 0).toLocaleString()} <span class="dim">property shape{g.property_count === 1 ? '' : 's'}</span></span>
+            <span class="grp-counts">{(g.property_count || 0).toLocaleString()} <span class="dim">{$t('components.shapesCatalog.propertyShapeNoun', { values: { count: g.property_count || 0 } })}</span></span>
           {:else}
-            <span class="grp-counts">{(g.total || 0).toLocaleString()} <span class="dim">({g.node_count} node{g.property_count ? ` · ${g.property_count} prop` : ''})</span></span>
+            <span class="grp-counts">{(g.total || 0).toLocaleString()} <span class="dim">{g.property_count ? $t('components.shapesCatalog.groupBreakdownBoth', { values: { nodes: g.node_count, properties: g.property_count } }) : $t('components.shapesCatalog.groupBreakdownNode', { values: { nodes: g.node_count } })}</span></span>
           {/if}
           {#if g.registered}
             <span class="chip chip-reg"><FileCode size={10} /> {g.shape_graph_name}</span>
             {#if !picker && viewerConfigured()}
-              <button class="btn btn-xs btn-ghost" on:click={() => openGraphInViewer(g)} disabled={openingViewer.has(g.graph)} title="Open these shapes in the configured graph viewer">
-                {#if openingViewer.has(g.graph)}<Loader2 size={11} class="spin" />{:else}<ExternalLink size={11} />{/if} Viewer
+              <button class="btn btn-xs btn-ghost" on:click={() => openGraphInViewer(g)} disabled={openingViewer.has(g.graph)} title={$t('components.shapesCatalog.viewerTitle')}>
+                {#if openingViewer.has(g.graph)}<Loader2 size={11} class="spin" />{:else}<ExternalLink size={11} />{/if} {$t('components.shapesCatalog.viewer')}
               </button>
             {/if}
           {:else}
-            <span class="chip chip-unreg">not in Library</span>
+            <span class="chip chip-unreg">{$t('components.shapesCatalog.notInLibrary')}</span>
             {#if !picker}
-              <button class="btn btn-xs btn-ghost" on:click={() => registerGraph(g)} disabled={busy} title="Adopt this graph as a shape graph"><BookmarkPlus size={11} /> Register</button>
+              <button class="btn btn-xs btn-ghost" on:click={() => registerGraph(g)} disabled={busy} title={$t('components.shapesCatalog.registerTitle')}><BookmarkPlus size={11} /> {$t('components.shapesCatalog.register')}</button>
             {/if}
           {/if}
         </div>
         {#if expanded.has(g.graph)}
           {#if loadingGraph.has(g.graph)}
-            <div class="grp-loading"><Loader2 size={15} class="spin" /> loading shapes…</div>
+            <div class="grp-loading"><Loader2 size={15} class="spin" /> {$t('components.shapesCatalog.loadingShapes')}</div>
           {:else}
             {@const vis = visibleShapes(g.graph, search, kindFilter)}
             {#if vis.length === 0}
-              <div class="grp-loading dim">No shapes match the filter in this graph.</div>
+              <div class="grp-loading dim">{$t('components.shapesCatalog.noShapesMatch')}</div>
             {:else}
               <div class="grp-tools">
                 <button class="link-btn" on:click={() => selectAllVisible(g.graph, !allVisibleSelected(g.graph))}>
-                  {allVisibleSelected(g.graph) ? 'Deselect' : 'Select'} all {search.trim() ? 'matching' : ''} ({vis.length})
+                  {#if allVisibleSelected(g.graph)}
+                    {search.trim() ? $t('components.shapesCatalog.deselectAllMatching', { values: { count: vis.length } }) : $t('components.shapesCatalog.deselectAll', { values: { count: vis.length } })}
+                  {:else}
+                    {search.trim() ? $t('components.shapesCatalog.selectAllMatching', { values: { count: vis.length } }) : $t('components.shapesCatalog.selectAll', { values: { count: vis.length } })}
+                  {/if}
                 </button>
               </div>
               <ul class="shape-list">

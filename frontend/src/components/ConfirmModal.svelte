@@ -9,8 +9,8 @@
   export let message = '';
   /** Label on the confirm button */
   export let confirmLabel = 'Delete';
-  /** Label on the cancel button */
-  export let cancelLabel = 'Cancel';
+  /** Label on the cancel button (defaults to the translated "Cancel") */
+  export let cancelLabel = '';
   /**
    * Visual style for the confirm button.
    * 'danger'  → red (default, for destructive deletes)
@@ -117,7 +117,7 @@
         {confirmLabel}
       </button>
       <button class="confirm-btn confirm-btn-ghost modal-cancel" on:click={cancel} disabled={loading}>
-        {cancelLabel}
+        {cancelLabel || $t('system.cancel')}
       </button>
     </div>
   </div>
