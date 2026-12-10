@@ -484,7 +484,7 @@
   {/if}
 
   {#if error}
-    <p class="error">{error}</p>
+    <p class="error" role="alert">{error}</p>
   {/if}
 
   <!-- Search/Filter bar -->
@@ -512,7 +512,7 @@
   </div>
 
   {#if applyError}
-    <p class="error">{applyError}</p>
+    <p class="error" role="alert">{applyError}</p>
   {/if}
 
   <div class="card overflow-x-auto">
@@ -766,7 +766,7 @@
             {/each}
           </ul>
         </div>
-        {#if cdError}<p class="error">{cdError}</p>{/if}
+        {#if cdError}<p class="error" role="alert">{cdError}</p>{/if}
         <div class="cd-actions">
           <button type="button" class="btn btn-ghost" on:click={() => showCreateDatasetModal = false} disabled={cdLoading}>{$t('system.cancel')}</button>
           <button type="submit" class="btn" disabled={cdLoading || !cdName.trim()}>

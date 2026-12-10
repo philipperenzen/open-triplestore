@@ -57,7 +57,7 @@
   {#if error}
     <div class="card callback-card error-card">
       <h2>{$t('pages.oAuthCallback.loginFailed')}</h2>
-      <p class="error">{error}</p>
+      <p class="error" role="alert">{error}</p>
       <a href={withBase('/login')} class="btn">{$t('pages.oAuthCallback.backToLogin')}</a>
     </div>
   {:else}

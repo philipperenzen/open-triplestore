@@ -559,7 +559,7 @@
     </div>
     </div>
   {:else if error}
-    <p class="error">{error}</p>
+    <p class="error" role="alert">{error}</p>
   {:else}
     <p>{$t('system.loading')}</p>
   {/if}
@@ -733,7 +733,7 @@
         <strong>{$t('pages.orgDetail.roleEditor')}</strong> {$t('pages.orgDetail.matrixCaptionEditor')} <strong>{$t('pages.orgDetail.roleAdmin')}</strong> {$t('pages.orgDetail.matrixCaptionAdmin')}
         {$t('pages.orgDetail.matrixCaptionDefaultBefore')} <strong>{$t('pages.orgDetail.defaultLabel')}</strong> {$t('pages.orgDetail.matrixCaptionDefaultAfter')}
       </p>
-      {#if matrixError}<p class="error">{matrixError}</p>{/if}
+      {#if matrixError}<p class="error" role="alert">{matrixError}</p>{/if}
       {#if orgDatasets.length === 0}
         <p class="empty-ds">{$t('pages.orgDetail.matrixNoDatasets')}</p>
       {:else if loadingMatrix}
@@ -902,7 +902,7 @@
             {:else}{$t('pages.orgDetail.inviteHintViewer')}{/if}
           </span>
         </div>
-        {#if inviteError}<p class="error">{inviteError}</p>{/if}
+        {#if inviteError}<p class="error" role="alert">{inviteError}</p>{/if}
       </div>
       <div class="modal-footer">
         <button class="btn" on:click={handleAddMember} disabled={!newMemberUserId}><UserPlus size={14} /> {$t('pages.orgDetail.addMemberButton')}</button>
@@ -1076,7 +1076,7 @@
           <input id="group-name" bind:value={newGroupName} placeholder={$t('pages.orgDetail.groupNamePlaceholder')}
             on:keydown={(e) => e.key === 'Enter' && handleCreateGroup()} />
         </div>
-        {#if groupError}<p class="error">{groupError}</p>{/if}
+        {#if groupError}<p class="error" role="alert">{groupError}</p>{/if}
       </div>
       <div class="modal-footer">
         <button class="btn" on:click={handleCreateGroup} disabled={creatingGroup || !newGroupName.trim()}>
@@ -1097,7 +1097,7 @@
         <button class="btn btn-sm btn-ghost" on:click={() => manageGroup = null}><X size={14} /></button>
       </div>
       <div class="modal-body">
-        {#if manageError}<p class="error">{manageError}</p>{/if}
+        {#if manageError}<p class="error" role="alert">{manageError}</p>{/if}
 
         <!-- Current members -->
         <div class="gm-section-label">

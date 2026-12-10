@@ -288,7 +288,7 @@
   {#if loading}
     <div class="card placeholder"><Loader2 size={28} class="spin" /><p>{$i18nT('pages.shapeGraphEditor.loadingShapeGraph')}</p></div>
   {:else if error}
-    <div class="error">{error}</div>
+    <div class="error" role="alert">{error}</div>
   {:else if set}
     <div class="card meta-card">
       <Link to="/shacl/shapes" class="back"><ArrowLeft size={13} /> {$i18nT('pages.shapeGraphEditor.libraryLink')}</Link>

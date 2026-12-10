@@ -1544,7 +1544,7 @@ INTO GRAPH <http://example.org/import/loaded>`,
                   </button>
                 </div>
                 {#if urlError}
-                  <p class="error text-sm">{$i18nT('pages.import.urlError')} {urlError}</p>
+                  <p class="error text-sm" role="alert">{$i18nT('pages.import.urlError')} {urlError}</p>
                 {/if}
 
                 <!-- URL fetch preview panel -->
@@ -2426,7 +2426,7 @@ INTO GRAPH <http://example.org/import/loaded>`,
             {/if}
 
             {#if importError && !importResult}
-              <div class="error">{importError}</div>
+              <div class="error" role="alert">{importError}</div>
             {/if}
 
             <!-- Progress bar during import -->
@@ -2667,7 +2667,7 @@ INTO GRAPH <http://example.org/import/loaded>`,
               {/if}
 
               {#if importError}
-                <div class="error">{importError}</div>
+                <div class="error" role="alert">{importError}</div>
               {/if}
               <!-- SPARQL Update result: show what was inserted/deleted -->
               {#if importResult.sparql && importResult.preview}

@@ -49,7 +49,7 @@
 <p class="page-intro">{$t('pages.datasetReasoning.intro')} <Link to="/docs/reasoning">{$t('pages.datasetReasoning.docs')}</Link></p>
 
 {#if error}
-  <p class="error">{error}</p>
+  <p class="error" role="alert">{error}</p>
 {:else}
   <SectionNav sections={[
     { id: 'entailment-settings', label: $t('pages.datasetReasoning.navSettings') },

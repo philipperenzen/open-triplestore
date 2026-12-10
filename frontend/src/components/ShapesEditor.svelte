@@ -380,7 +380,7 @@
     </div>
   </div>
 
-  {#if error}<p class="error">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if inferResult?.partial}<PartialRunNote kind="infer" />{/if}
 
   <div class="editor-grid" class:has-ai={aiOpen}>

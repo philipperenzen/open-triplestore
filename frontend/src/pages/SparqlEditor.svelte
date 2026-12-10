@@ -1115,15 +1115,17 @@ LIMIT 25`;
         {#if loading}<Loader2 size={14} class="animate-spin" /> {$i18nT('pages.sparql.running')}{:else}<Play size={14} /> {$i18nT('pages.sparql.execute')}{/if}
         <kbd>Ctrl+Enter</kbd>
       </button>
-      {#if elapsed > 0}
-        <span class="elapsed">{elapsed}ms · {rowCount} {rowCount !== 1 ? $i18nT('pages.sparql.rows') : $i18nT('pages.sparql.row')}</span>
-      {/if}
+      <span aria-live="polite">
+        {#if elapsed > 0}
+          <span class="elapsed">{elapsed}ms · {rowCount} {rowCount !== 1 ? $i18nT('pages.sparql.rows') : $i18nT('pages.sparql.row')}</span>
+        {/if}
+      </span>
     </div>
   </div>
 
   <!-- Error -->
   {#if error}
-    <div class="card error-card">
+    <div class="card error-card" role="alert">
       <strong>{$i18nT('pages.sparql.queryError')}</strong>
       <pre class="error-detail">{error}</pre>
     </div>

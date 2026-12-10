@@ -772,7 +772,7 @@
   {#if error}
     <div class="fb-error" role="alert">
       <span>{error}</span>
-      <button class="fb-icon-btn" on:click={() => error = ''}><XIcon size={12} /></button>
+      <button class="fb-icon-btn" on:click={() => error = ''} aria-label={$t('components.toasts.dismiss')}><XIcon size={12} /></button>
     </div>
   {/if}
 

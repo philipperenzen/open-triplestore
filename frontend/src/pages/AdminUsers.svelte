@@ -284,7 +284,7 @@
         <h3>{$t('pages.admin.createUser')}</h3>
         <button class="btn btn-sm btn-ghost" on:click={() => showCreateModal = false}><X size={16} /></button>
       </div>
-      {#if createError}<p class="error">{createError}</p>{/if}
+      {#if createError}<p class="error" role="alert">{createError}</p>{/if}
       <form on:submit|preventDefault={handleCreate}>
         <div class="form-group">
           <label for="admin-create-username">{$t('pages.admin.colUsername')}</label>
@@ -325,7 +325,7 @@
         <h3>{$t('pages.admin.editUserTitle', { values: { username: editUser.username } })}</h3>
         <button class="btn btn-sm btn-ghost" on:click={() => showEditModal = false}><X size={16} /></button>
       </div>
-      {#if editError}<p class="error">{editError}</p>{/if}
+      {#if editError}<p class="error" role="alert">{editError}</p>{/if}
       <form on:submit|preventDefault={handleEdit}>
         <div class="form-group">
           <label for="admin-edit-email">{$t('pages.admin.colEmail')}</label>
@@ -367,7 +367,7 @@
         <h3>{$t('pages.admin.resetPasswordTitle', { values: { username: resetUsername } })}</h3>
         <button class="btn btn-sm btn-ghost" on:click={() => showResetModal = false}><X size={16} /></button>
       </div>
-      {#if resetError}<p class="error">{resetError}</p>{/if}
+      {#if resetError}<p class="error" role="alert">{resetError}</p>{/if}
       <form on:submit|preventDefault={handleReset}>
         <input type="text" name="username" autocomplete="username" value={resetUsername} hidden />
         <div class="form-group">

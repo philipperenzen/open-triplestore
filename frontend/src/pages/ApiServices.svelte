@@ -855,7 +855,7 @@
   {#if loading}
     <p class="muted"><Loader2 class="spin" size={16} /> {$i18nT('system.loading')}</p>
   {:else if error}
-    <p class="error">{error}</p>
+    <p class="error" role="alert">{error}</p>
   {:else if queries.length === 0}
     <p class="muted">{$i18nT('pages.apiServices.noServices')}{#if canWrite} {$i18nT('pages.apiServices.noServicesCreate')}{/if}</p>
   {:else}

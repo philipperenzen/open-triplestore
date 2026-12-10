@@ -254,7 +254,7 @@
     </div>
   {/if}
 
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<div class="error" role="alert">{error}</div>{/if}
   {#if loading}
     <div class="placeholder"><Loader2 size={22} class="spin" /> Loading shape sources…</div>
   {:else if filteredGraphs.length === 0}

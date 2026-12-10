@@ -1227,7 +1227,7 @@
       </div>
     </div>
   {:else if error}
-    <p class="error">{error}</p>
+    <p class="error" role="alert">{error}</p>
   {:else}
     <p>{$i18nT('system.loading')}</p>
   {/if}
@@ -1564,7 +1564,7 @@
     {#if loadingPreview || versionLoading}
       <div class="preview-loading"><Loader2 size={18} class="animate-spin" /> {$i18nT('system.loading')}</div>
     {:else if previewError || versionError}
-      <p class="error">{previewError || versionError}</p>
+      <p class="error" role="alert">{previewError || versionError}</p>
     {:else if graphNodes.length === 0}
       <div class="preview-empty">{$i18nT('pages.datasetDetail.previewEmpty')}</div>
     {:else}
@@ -1958,7 +1958,7 @@
   {/if}
 
   {#if validationError}
-    <p class="error validation-error">{validationError}</p>
+    <p class="error validation-error" role="alert">{validationError}</p>
   {/if}
 
   {#if validationReport}
@@ -2064,7 +2064,7 @@
     <strong>{$i18nT('pages.datasetDetail.roleEditor')}</strong> {$i18nT('pages.datasetDetail.accessHintEditor')} <strong>{$i18nT('pages.datasetDetail.roleAdmin')}</strong> {$i18nT('pages.datasetDetail.accessHintAdmin')}
     {$i18nT('pages.datasetDetail.accessHintOverride')}
   </p>
-  {#if accessError}<p class="error">{accessError}</p>{/if}
+  {#if accessError}<p class="error" role="alert">{accessError}</p>{/if}
   {#if accessLoading}
     <p class="hint-text"><Loader2 size={13} class="animate-spin" /> {$i18nT('pages.datasetDetail.loadingAccess')}</p>
   {:else}
@@ -2223,7 +2223,7 @@
         <h3><Database size={16} /> {$i18nT('pages.datasetDetail.newSparqlService')}</h3>
         <button class="btn btn-xs btn-ghost" on:click={() => showAddServiceModal = false}><XIcon size={14} /></button>
       </div>
-      {#if addServiceError}<p class="error">{addServiceError}</p>{/if}
+      {#if addServiceError}<p class="error" role="alert">{addServiceError}</p>{/if}
       <div class="modal-body">
         <div class="form-group">
           <label for="svc-name">{$i18nT('pages.datasetDetail.serviceName')}</label>
@@ -2295,7 +2295,7 @@
           <p class="field-hint-text">{$i18nT('pages.datasetDetail.shapesGraphBlankHint')}</p>
         </div>
         {#if validationError}
-          <p class="error validation-error">{validationError}</p>
+          <p class="error validation-error" role="alert">{validationError}</p>
         {/if}
         {#if validationReport}
           <div class="report" class:conforms={validationVerdictNow === 'conforms'} class:unchecked={validationVerdictNow === 'nothing_checked'}>
@@ -2363,7 +2363,7 @@
         <button class="btn btn-xs btn-ghost" on:click={() => showAddPersonModal = false}><XIcon size={14} /></button>
       </div>
       <div class="modal-body">
-        {#if accessError}<p class="error">{accessError}</p>{/if}
+        {#if accessError}<p class="error" role="alert">{accessError}</p>{/if}
         <div class="form-group">
           <label for="add-person-user">{$i18nT('pages.datasetDetail.person')}</label>
           <Select id="add-person-user" bind:value={addUserId}

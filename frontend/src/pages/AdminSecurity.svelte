@@ -443,7 +443,7 @@
         {/each}
         <div class="form-card">
           <h3>{$t('pages.adminSecurity.newClient')}</h3>
-          {#if clientError}<p class="error">{clientError}</p>{/if}
+          {#if clientError}<p class="error" role="alert">{clientError}</p>{/if}
           <div class="form-grid">
             <label>
               <span>{$t('pages.adminSecurity.clientId')}</span>
@@ -524,7 +524,7 @@
       {#if showProviderForm}
         <div class="form-card">
           <h3>{editingProvider ? $t('pages.adminSecurity.editProvider') : $t('pages.adminSecurity.newProvider')}</h3>
-          {#if providerError}<p class="error">{providerError}</p>{/if}
+          {#if providerError}<p class="error" role="alert">{providerError}</p>{/if}
 
           <div class="form-grid">
             <div class="form-group">
@@ -660,7 +660,7 @@
                 <div class="form-group full saml-sp">
                   <span class="toggle-label">{$t('pages.adminSecurity.samlSpTitle')}</span>
                   <span class="hint-sm">{$t('pages.adminSecurity.samlSpHint')}</span>
-                  {#if !samlOverview.transport_ok}<p class="error">{$t('pages.adminSecurity.samlTransportWarning')}</p>{/if}
+                  {#if !samlOverview.transport_ok}<p class="error" role="alert">{$t('pages.adminSecurity.samlTransportWarning')}</p>{/if}
                   <dl class="saml-urls">
                     <dt>{$t('pages.adminSecurity.samlSpEntity')}</dt><dd><code>{samlOverview.entity_id}</code></dd>
                     <dt>{$t('pages.adminSecurity.samlMetadataUrl')}</dt><dd><code>{samlOverview.metadata_url}</code></dd>
@@ -806,7 +806,7 @@
       {#if showEndpointForm}
         <div class="form-card">
           <h3>{editingEndpoint ? $t('pages.adminSecurity.editRule') : $t('pages.adminSecurity.newRule')}</h3>
-          {#if endpointError}<p class="error">{endpointError}</p>{/if}
+          {#if endpointError}<p class="error" role="alert">{endpointError}</p>{/if}
           <div class="form-grid">
             <div class="form-group">
               <label for="ep-principal-type">{$t('pages.adminSecurity.principalType')}</label>
@@ -897,7 +897,7 @@
       {#if showGraphForm}
         <div class="form-card">
           <h3>{$t('pages.adminSecurity.grantGraphPermission')}</h3>
-          {#if graphError}<p class="error">{graphError}</p>{/if}
+          {#if graphError}<p class="error" role="alert">{graphError}</p>{/if}
           <div class="form-grid">
             <div class="form-group">
               <label for="g-principal-type">{$t('pages.adminSecurity.principalType')}</label>
@@ -972,7 +972,7 @@
       {#if showTripleForm}
         <div class="form-card">
           <h3>{$t('pages.adminSecurity.addTripleLabel')}</h3>
-          {#if tripleError}<p class="error">{tripleError}</p>{/if}
+          {#if tripleError}<p class="error" role="alert">{tripleError}</p>{/if}
           <div class="form-grid">
             <div class="form-group">
               <label for="tl-subject">{$t('pages.adminSecurity.subjectIri')}</label>

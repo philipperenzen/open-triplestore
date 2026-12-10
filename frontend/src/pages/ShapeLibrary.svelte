@@ -258,7 +258,7 @@
     </aside>
 
     <section class="results">
-      {#if error}<div class="error">{error}</div>{/if}
+      {#if error}<div class="error" role="alert">{error}</div>{/if}
       {#if loading}
         <div class="placeholder"><p>{$t('pages.shapeLibrary.loadingShapeGraphs')}</p></div>
       {:else if filtered.length === 0}

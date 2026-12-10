@@ -525,7 +525,7 @@
   {#if tab === 'profile'}
   <div class="card">
     <h2>{$t('pages.settings.profileHeading')}</h2>
-    {#if profileError}<p class="error">{profileError}</p>{/if}
+    {#if profileError}<p class="error" role="alert">{profileError}</p>{/if}
     {#if profileSuccess}<p class="success">{profileSuccess}</p>{/if}
 
     <div class="avatar-row">
@@ -618,7 +618,7 @@
   {#if tab === 'security'}
   <div class="card">
     <h2>{$t('pages.settings.changePasswordHeading')}</h2>
-    {#if pwError}<p class="error">{pwError}</p>{/if}
+    {#if pwError}<p class="error" role="alert">{pwError}</p>{/if}
     {#if pwSuccess}<p class="success">{pwSuccess}</p>{/if}
     <form on:submit|preventDefault={handleChangePassword}>
       <input type="text" name="username" autocomplete="username" value={profile?.username ?? ''} hidden />
@@ -923,7 +923,7 @@
       </div>
       <p>{$t('pages.settings.deactivateModalBody1')}</p>
       <p>{$t('pages.settings.deactivateModalBody2')}</p>
-      {#if dangerError}<p class="error">{dangerError}</p>{/if}
+      {#if dangerError}<p class="error" role="alert">{dangerError}</p>{/if}
       <div class="form-group">
         <label for="settings-deactivate-password">{$t('pages.settings.confirmWithPassword')}</label>
         <input type="text" name="username" autocomplete="username" value={profile?.username ?? ''} hidden />
@@ -947,7 +947,7 @@
         <h3><AlertTriangle size={18} /> {$t('pages.settings.deleteAccountTitle')}</h3>
       </div>
       <p><strong>{$t('pages.settings.cannotBeUndone')}</strong> {$t('pages.settings.purgeModalBody')}</p>
-      {#if dangerError}<p class="error">{dangerError}</p>{/if}
+      {#if dangerError}<p class="error" role="alert">{dangerError}</p>{/if}
       <div class="form-group">
         <label for="settings-purge-password">{$t('pages.settings.confirmWithPassword')}</label>
         <input type="text" name="username" autocomplete="username" value={profile?.username ?? ''} hidden />
@@ -971,7 +971,7 @@
         <h3 class="modal-title-plain"><Pencil size={18} /> {$t('pages.settings.changeEmailTitle')}</h3>
       </div>
       <p>{$t('pages.settings.changeEmailBody')}</p>
-      {#if emailModalError}<p class="error">{emailModalError}</p>{/if}
+      {#if emailModalError}<p class="error" role="alert">{emailModalError}</p>{/if}
       <form on:submit|preventDefault={handleChangeEmail}>
         <div class="form-group">
           <label for="settings-new-email">{$t('pages.settings.newEmail')}</label>
@@ -1007,7 +1007,7 @@
       </div>
       <p class="totp-secret-label">{$t('pages.settings.twoFactorManualEntry')}</p>
       <code class="totp-secret">{totpSecret}</code>
-      {#if totpError}<p class="error">{totpError}</p>{/if}
+      {#if totpError}<p class="error" role="alert">{totpError}</p>{/if}
       <form on:submit|preventDefault={confirmTotpEnable}>
         <div class="form-group">
           <label for="settings-totp-code">{$t('pages.settings.twoFactorEnterCode')}</label>
@@ -1056,7 +1056,7 @@
         <h3 class="modal-title-plain"><KeyRound size={18} /> {$t('pages.settings.passkeyAddTitle')}</h3>
       </div>
       <p>{$t('pages.settings.passkeyAddBody')}</p>
-      {#if passkeyError}<p class="error">{passkeyError}</p>{/if}
+      {#if passkeyError}<p class="error" role="alert">{passkeyError}</p>{/if}
       <form on:submit|preventDefault={confirmPasskeyAdd}>
         <div class="form-group">
           <label for="settings-passkey-name">{$t('pages.settings.name')}</label>
@@ -1081,7 +1081,7 @@
         <h3><AlertTriangle size={18} /> {$t('pages.settings.passkeyRemoveTitle')}</h3>
       </div>
       <p>{$t('pages.settings.passkeyRemoveBody')}</p>
-      {#if passkeyError}<p class="error">{passkeyError}</p>{/if}
+      {#if passkeyError}<p class="error" role="alert">{passkeyError}</p>{/if}
       <form on:submit|preventDefault={confirmPasskeyRemove}>
         <div class="form-group">
           <label for="settings-passkey-remove-password">{$t('pages.settings.confirmWithPassword')}</label>
@@ -1108,7 +1108,7 @@
         <h3><AlertTriangle size={18} /> {$t('pages.settings.twoFactorDisableTitle')}</h3>
       </div>
       <p>{$t('pages.settings.twoFactorDisableBody')}</p>
-      {#if totpError}<p class="error">{totpError}</p>{/if}
+      {#if totpError}<p class="error" role="alert">{totpError}</p>{/if}
       <form on:submit|preventDefault={confirmTotpDisable}>
         <div class="form-group">
           <label for="settings-2fa-disable-password">{$t('pages.settings.confirmWithPassword')}</label>

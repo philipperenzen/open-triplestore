@@ -818,7 +818,7 @@
     </div>
   </div>
 
-  {#if error}<p class="error">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   {#if loading}
     <div class="card"><p class="loading-text">{$i18nT('pages.resource.loadingResource')}</p></div>

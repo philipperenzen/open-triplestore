@@ -426,7 +426,7 @@
         <span>Loading 3D tiles…</span>
       </div>
     {:else if error}
-      <div class="cesium-overlay error">
+      <div class="cesium-overlay error" role="alert">
         <Boxes size={26} />
         <span>{error}</span>
       </div>
