@@ -300,6 +300,21 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A bulk import into a new graph no longer probes every quad** with capture
   on: ×1.13 → ×1.04 for 1M quads. A graph that already holds quads is still
   probed.
+- **One theme file decides colours and control styles, and contrast is
+  raised where text or edges were hard to read.** `app.css` redefined most
+  tokens of `theme.css`, so light mode ignored the theme file and dark mode
+  mixed the two. The duplicates are gone. Visible in both themes: buttons
+  are rectangles with a 12px radius instead of pills, the danger button is a
+  solid red (`#dc2626`, white label at 4.8:1, was 2.8:1 at its light end),
+  the error box has a red left border, text fields have 10px corners, and
+  the shared radius tokens are 10/16/22px (were 12/18/28px). Keyboard focus
+  is a 2px solid outline on every control (it was a halo at about 1.3:1 that
+  buttons did not show), in a light teal on the panels that stay dark in the
+  light theme. Primary button labels are 4.9:1 or better (were 1.7:1 at the
+  light end), secondary text is 6.1:1 or better in both themes (was 2.2:1 to
+  3.9:1), light-mode text fields have a border at 3.9:1 or better (was 1.3:1
+  to 1.5:1), and tags and keyboard hints in dark mode are 5.1:1 or better
+  (were 1.7:1 to 2.2:1).
 
 ### Deprecated
 
