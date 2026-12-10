@@ -69,7 +69,7 @@
     "proj4": "^2.23.0",
     "sparqljs": "^3.7.4",
     "svelte-i18n": "^4.0.1",
-    "swagger-ui-dist": "^5.34.0",
+    "swagger-ui-dist": "^5.36.0",
     "tailwindcss": "^4.3.5",
     "three": "^0.187.0",
     "three-mesh-bvh": "^0.9.18",
