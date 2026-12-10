@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({ ingestCityJson: vi.fn() }));
 vi.mock('../api', () => api);
 
 import CityJsonPanel from '../../components/exchange/CityJsonPanel.svelte';
+import { expectGroupedNumber } from './localeNumber';
 
 const STATS = { objects: 3, geometries: 5, triples: 1200, crs: 'https://www.opengis.net/def/crs/EPSG/0/7415' };
 
@@ -39,7 +40,7 @@ describe('CityJsonPanel', () => {
     const result = await findByTestId('cityjson-result');
     expect(api.ingestCityJson.mock.calls[0].slice(0, 3)).toEqual(['d1', file, { targetGraph: undefined, publicAsset: false, preview: true }]);
     expect(result.textContent).toContain('nothing was written');
-    expect(result.textContent).toContain('1,200');
+    expectGroupedNumber(result.textContent, 1200);
     expect(result.textContent).toContain('EPSG/0/7415');
     expect(result.querySelector('pre')?.textContent).toBe('<a> <b> <c> .');
   });
