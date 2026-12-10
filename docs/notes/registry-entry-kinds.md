@@ -1,6 +1,6 @@
 # One kind of registry entry: derived content facets and an optional "standard" flag instead of data-model / vocabulary
 
-> **Status: accepted on 2026-11-25 with the staging of §8 (decisions in §9); step 1 is built and in review (PR #670), steps 2 and 3 are open.** It answers one question: should the model registry stop sorting its entries into *data models* and *vocabularies* (`kind`)? The answer is yes, in three independent steps, keeping `kind` in the API as a derived, deprecated alias (§5). §3 says honestly which of the frictions that prompted this the change does **not** fix. Anchors are `path:line` against `develop` at `28696df2` (0.8.1 plus the unreleased PR #641).
+> **Status: accepted on 2026-11-25 with the staging of §8 (decisions in §9); step 1 is built and merged (PR #670, 2026-12-03), steps 2 and 3 are open.** It answers one question: should the model registry stop sorting its entries into *data models* and *vocabularies* (`kind`)? The answer is yes, in three independent steps, keeping `kind` in the API as a derived, deprecated alias (§5). §3 says honestly which of the frictions that prompted this the change does **not** fix. Anchors are `path:line` against `develop` at `28696df2` (0.8.1 plus the unreleased PR #641).
 
 ## 1. The question
 

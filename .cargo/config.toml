@@ -21,7 +21,7 @@ rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 
 # macOS (Apple Silicon): the `saml` feature links the Homebrew xmlsec1 OpenSSL
 # engine (`-lxmlsec1-openssl`), which lives under the keg-only libxmlsec1 prefix
-# rather than a default linker search path. Adding it lets `--features full`
-# (and `make release`) link locally. Harmless for builds without `saml`.
+# rather than a default linker search path. Adding it lets `--features full,saml`
+# (and `make release FEATURES=full,saml`) link locally. Harmless for builds without `saml`.
 [target.aarch64-apple-darwin]
 rustflags = ["-L", "/opt/homebrew/opt/libxmlsec1/lib"]

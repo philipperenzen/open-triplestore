@@ -329,7 +329,7 @@ the table it was cut with, and restoring the version brings that table back
 (the response says `prefixes_restored`). The dataset's Turtle and TriG
 exports — the Graph Store read of one of its graphs and a version's
 `/data` — declare every prefix in it, used or not, before the instance's
-[prefix registry](prefixes.md) fills in the rest. A version's TriG writes
+[prefix registry](vocabulary-search.md#prefix-service) fills in the rest. A version's TriG writes
 each snapshot under the live graph it was cut from.
 
 ```bash

@@ -199,5 +199,5 @@ CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) is already tuned:
 [`Swatinem/rust-cache`](https://github.com/Swatinem/rust-cache) caches the cargo
 registry and `target/`, `CARGO_INCREMENTAL=0` and line-tables-only debuginfo keep
 the runner's small disk from filling, and superseded runs are cancelled. The
-heavy jobs reclaim ~25 GB of preinstalled tooling so the `--all-features` test
-binaries don't run the disk out.
+heavy jobs reclaim ~25 GB of preinstalled tooling so the test binaries of the
+explicit feature set (see [build-features.md](build-features.md)) don't run the disk out.
