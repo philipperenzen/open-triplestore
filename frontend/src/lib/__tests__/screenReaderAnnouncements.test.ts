@@ -208,3 +208,21 @@ describe('SPARQL editor', () => {
     expect(card.getAttribute('role')).toBe('alert');
   });
 });
+
+describe('Spark chat history', () => {
+  it('is silent and busy while a saved conversation is swapped in', async () => {
+    isAuthenticated.set(true);
+    api.llmConversations.mockResolvedValue({ conversations: [{ id: 'c9', title: 'Old chat' }] });
+    let finish: (v: unknown) => void = () => {};
+    api.llmGetConversation.mockReturnValue(new Promise((r) => { finish = r; }));
+    const { container, findByText } = render(LlmChat);
+    const log = container.querySelector('.messages') as HTMLElement;
+    expect(log.getAttribute('aria-live')).toBe('polite');
+    await fireEvent.click((await findByText('Old chat')).closest('button') as HTMLElement);
+    await waitFor(() => expect(log.getAttribute('aria-busy')).toBe('true'));
+    expect(log.getAttribute('aria-live')).toBe('off');
+    finish({ messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] });
+    await waitFor(() => expect(log.getAttribute('aria-busy')).toBe('false'));
+    expect(log.getAttribute('aria-live')).toBe('polite');
+  });
+});

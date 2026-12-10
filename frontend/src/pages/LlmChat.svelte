@@ -610,7 +610,7 @@
     </div>
   {/if}
 
-  <div class="messages" bind:this={scrollEl} on:scroll={onScroll} aria-live="polite" aria-busy={loading}>
+  <div class="messages" bind:this={scrollEl} on:scroll={onScroll} aria-live={convLoading ? 'off' : 'polite'} aria-busy={loading || convLoading}>
     {#if messages.length === 0}
       <div class="welcome">
         <div class="welcome-icon"><Sparkles size={26} /></div>
