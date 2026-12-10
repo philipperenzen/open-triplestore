@@ -27,7 +27,7 @@
   import { navigate } from '../lib/router/index.js';
   import { copyOrWarn } from '../lib/clipboard.js';
   import { buildScopeParams as scopeParamsFor, isPinnedVersion as isPinned, loadScope, saveScope, reconcileScope } from '../lib/browseScope.js';
-  import { collapseClosure } from '../lib/graphCollapse';
+  import { createExpansion, pruneGraph } from '../lib/graphExpansion';
   import { decideExpansion, EXPAND_MESSAGE_KEY } from '../lib/graphExpand';
   import { toastInfo, toastSuccess, toastError, dismiss as dismissToast } from '../lib/toast';
   import PageHeader from '../components/PageHeader.svelte';
@@ -231,12 +231,11 @@
   let graphLoadingMore = false;
   let graphOffset = 0;
   let graphHasMore = false;
-  let browseExpansionCache = new Map();
 
-  // Track expand/collapse: uri → { nodeIds: Set, edgeIds: Set }
-  let browseExpandedUris = new Map();
-  // Track directions expanded per uri: uri → Set<'in'|'out'>
-  let browseExpandedDirs = new Map();
+  // Expand/collapse bookkeeping (per-key records, directions, neighbourhood
+  // cache) lives in lib/graphExpansion.ts. It mutates in place, so every change
+  // is followed by `expansion = expansion` to tell Svelte the derived sets moved.
+  let expansion = createExpansion();
   // IRI currently being expanded (for loading indicator in GraphCanvas)
   let browseExpandingUri = null;
   // Transient hint shown over the graph (e.g. a blank node with nothing to expand in scope).
@@ -272,13 +271,9 @@
     lastExpandToastId = toastError($i18nT('pages.tripleBrowser.errorLoading'));
   }
   // Reactive set of currently expanded IRIs for GraphCanvas badge
-  $: browseExpandedIris = new Set(browseExpandedUris.keys());
+  $: browseExpandedIris = expansion.expandedIds();
   // Reactive set of fully-exhausted IRIs (both in + out queried) — hides + badge
-  $: browseExhaustedIris = new Set(
-    [...browseExpandedDirs.entries()]
-      .filter(([, dirs]) => dirs.has('in') && dirs.has('out'))
-      .map(([iri]) => iri)
-  );
+  $: browseExhaustedIris = expansion.exhaustedIds();
 
   // Context menu state
   let browseCtxVisible = false;
@@ -292,9 +287,8 @@
     graphEdges = [];
     graphOffset = 0;
     graphHasMore = false;
-    browseExpandedUris = new Map();
-    browseExpandedDirs = new Map();
-    browseExpansionCache = new Map();
+    expansion.reset();
+    expansion = expansion;
     try {
       const params = { limit: '100', offset: '0', ...buildFilterParams() };
       const res = await browseTriples(params);
@@ -322,8 +316,8 @@
         const iri = n.data?.fullIri;
         const nt = n.data?.nodeType;
         if (!iri || nt === 'literal' || nt === 'bnode') return false;
-        const dirs = browseExpandedDirs.get(iri);
-        return !dirs || !dirs.has('in') || !dirs.has('out');
+        const dirs = expansion.dirsOf(iri);
+        return !dirs.has('in') || !dirs.has('out');
       });
       if (unexplored.length > 0) {
         // Expand up to 10 nodes — their neighbours become new graph nodes. Run them
@@ -339,8 +333,8 @@
         graphHasMore = graphNodes.some(n => {
           const iri = n.data?.fullIri;
           if (!iri || n.data?.nodeType === 'literal' || n.data?.nodeType === 'bnode') return false;
-          const dirs = browseExpandedDirs.get(iri);
-          return !dirs || !dirs.has('in') || !dirs.has('out');
+          const dirs = expansion.dirsOf(iri);
+          return !dirs.has('in') || !dirs.has('out');
         });
       } else {
         // All visible nodes exhausted — fall back to offset pagination
@@ -364,20 +358,11 @@
   // them under `key` (a URI or a blank-node id) plus the directions covered, so the
   // node can later be collapsed and its expand badge resolved correctly.
   function applyExpansion(key, dirsToAdd, newNodes, newEdges) {
-    const existingIds = new Set(graphNodes.map(n => n.data.id));
-    const existingEdgeIds = new Set(graphEdges.map(e => e.data.id));
-    const nodesToAdd = newNodes.filter(n => !existingIds.has(n.data.id));
-    const edgesToAdd = newEdges.filter(e => !existingEdgeIds.has(e.data.id));
+    const { nodesToAdd, edgesToAdd } = expansion.apply(
+      key, dirsToAdd, newNodes, newEdges, { nodes: graphNodes, edges: graphEdges });
     graphNodes = [...graphNodes, ...nodesToAdd];
     graphEdges = [...graphEdges, ...edgesToAdd];
-    const prev = browseExpandedUris.get(key) || { nodeIds: new Set(), edgeIds: new Set() };
-    browseExpandedUris = new Map(browseExpandedUris).set(key, {
-      nodeIds: new Set([...prev.nodeIds, ...nodesToAdd.map(n => n.data.id)]),
-      edgeIds: new Set([...prev.edgeIds, ...edgesToAdd.map(e => e.data.id)]),
-    });
-    const dirs = new Set(browseExpandedDirs.get(key) || []);
-    for (const d of dirsToAdd) dirs.add(d);
-    browseExpandedDirs = new Map(browseExpandedDirs).set(key, dirs);
+    expansion = expansion;
   }
 
   // `announce` is set by the gestures the user drives directly — double-click and
@@ -389,14 +374,15 @@
     // already carries an expansion — including one restored from the saved working
     // state, which is the case that made a double-click look dead after a reload.
     const presentIds = new Set(graphNodes.map(n => n.data.id));
-    const wasExpanded = browseExpandedUris.has(uri);
+    const wasExpanded = expansion.has(uri);
     browseExpandingUri = uri;
     try {
       const dirsToAdd = direction === 'both' ? ['in', 'out'] : [direction];
       const cacheKey = `${uri}::${direction}`;
       let newNodes, newEdges;
-      if (browseExpansionCache.has(cacheKey)) {
-        ({ nodes: newNodes, edges: newEdges } = browseExpansionCache.get(cacheKey));
+      const hit = expansion.cached(cacheKey);
+      if (hit) {
+        ({ nodes: newNodes, edges: newEdges } = hit);
       } else {
         // Fetch the node's neighbourhood through the SAME scoped browse endpoint as
         // the initial load, so dataset/org/version scope is honoured. (The global
@@ -413,7 +399,7 @@
         const [outRes, inRes] = await Promise.all([outPromise, inPromise]);
         const rows = [...(outRes?.triples || []), ...(inRes?.triples || [])];
         ({ nodes: newNodes, edges: newEdges } = graphResultsToElements(rows, 'subject', 'predicate', 'object', 300));
-        browseExpansionCache = new Map(browseExpansionCache).set(cacheKey, { nodes: newNodes, edges: newEdges });
+        expansion.remember(cacheKey, { nodes: newNodes, edges: newEdges });
       }
       applyExpansion(uri, dirsToAdd, newNodes, newEdges);
       const decision = decideExpansion(newNodes, presentIds, wasExpanded);
@@ -434,13 +420,14 @@
   async function browseExpandBnode(bnodeId, { announce = false } = {}) {
     if (!bnodeId) return null;
     const presentIds = new Set(graphNodes.map(n => n.data.id));
-    const wasExpanded = browseExpandedUris.has(bnodeId);
+    const wasExpanded = expansion.has(bnodeId);
     browseExpandingUri = bnodeId;
     try {
       const cacheKey = `bnode::${bnodeId}`;
       let newNodes, newEdges;
-      if (browseExpansionCache.has(cacheKey)) {
-        ({ nodes: newNodes, edges: newEdges } = browseExpansionCache.get(cacheKey));
+      const hit = expansion.cached(cacheKey);
+      if (hit) {
+        ({ nodes: newNodes, edges: newEdges } = hit);
       } else {
         const res = await browseResource(`_:${bnodeId}`, buildExpandScopeParams());
         // Mirror ResourceDetail.buildGraph: anchor each row on this blank node and
@@ -460,7 +447,7 @@
           flashGraphHint($i18nT('pages.tripleBrowser.expandBnodeEmpty'));
           return { outcome: 'empty', added: 0 };
         }
-        browseExpansionCache = new Map(browseExpansionCache).set(cacheKey, { nodes: newNodes, edges: newEdges });
+        expansion.remember(cacheKey, { nodes: newNodes, edges: newEdges });
       }
       applyExpansion(bnodeId, ['in', 'out'], newNodes, newEdges);
       const decision = decideExpansion(newNodes, presentIds, wasExpanded);
@@ -479,33 +466,12 @@
     // survived as an edgeless floater, with a stale expansion entry keyed on the
     // now-deleted B. See lib/graphCollapse.ts — logic lives there so it is testable
     // without a canvas.
-    const { keysToDrop, removeNodeIds, removeEdgeIds } = collapseClosure(uri, browseExpandedUris);
-    if (!keysToDrop.size) return;
+    const plan = expansion.collapse(uri);
+    if (!plan.keysToDrop.size) return;
 
-    graphNodes = graphNodes.filter(n => !removeNodeIds.has(n.data.id));
-    // Also drop edges whose endpoints no longer exist
-    const keptNodeIds = new Set(graphNodes.map(n => n.data.id));
-    graphEdges = graphEdges.filter(e =>
-      !removeEdgeIds.has(e.data.id) &&
-      keptNodeIds.has(e.data.source) &&
-      keptNodeIds.has(e.data.target)
-    );
-
-    const next = new Map(browseExpandedUris);
-    const nextDirs = new Map(browseExpandedDirs);
-    const nextCache = new Map(browseExpansionCache);
-    for (const key of keysToDrop) {
-      next.delete(key);
-      nextDirs.delete(key);
-      // Drop cached neighbourhoods for the collapsed keys so a later re-expand
-      // refetches rather than replaying a stale snapshot.
-      for (const ck of [...nextCache.keys()]) {
-        if (ck === `bnode::${key}` || ck.startsWith(`${key}::`)) nextCache.delete(ck);
-      }
-    }
-    browseExpandedUris = next;
-    browseExpandedDirs = nextDirs;
-    browseExpansionCache = nextCache;
+    // Also drops edges whose endpoints no longer exist
+    ({ nodes: graphNodes, edges: graphEdges } = pruneGraph(graphNodes, graphEdges, plan));
+    expansion = expansion;
   }
 
   // Both canvas expand gestures arrive here — the double-click and the inspector's
@@ -533,7 +499,7 @@
   function buildBrowseNodeMenu(data) {
     const items = [];
     if (data.nodeType === 'uri' && data.fullIri) {
-      const expandedDirs = browseExpandedDirs.get(data.fullIri) || new Set();
+      const expandedDirs = expansion.dirsOf(data.fullIri);
       const hasExpanded = expandedDirs.size > 0;
       if (hasExpanded) items.push({ label: $i18nT('pages.tripleBrowser.ctxCollapse'), icon: Unlink, action: 'collapse' });
       if (!expandedDirs.has('out')) items.push({ label: $i18nT('pages.tripleBrowser.ctxExpandOutgoing'), icon: ChevronRight, action: 'expandOut' });
@@ -543,7 +509,7 @@
       items.push({ divider: true });
       items.push({ label: $i18nT('pages.tripleBrowser.ctxCopyIri'), icon: Copy, action: 'copyIri' });
     } else if (data.nodeType === 'bnode') {
-      const hasExpanded = (browseExpandedDirs.get(data.id)?.size || 0) > 0;
+      const hasExpanded = expansion.dirsOf(data.id).size > 0;
       if (hasExpanded) items.push({ label: $i18nT('pages.tripleBrowser.ctxCollapse'), icon: Unlink, action: 'collapse' });
       else             items.push({ label: $i18nT('pages.tripleBrowser.ctxExpand'), icon: Plus, action: 'expandBnode' });
       items.push({ divider: true });
@@ -858,31 +824,6 @@
     return `ots:tripleBrowser:${path}`;
   }
 
-  // Map<uri,{nodeIds:Set,edgeIds:Set}> → plain object for JSON.
-  function serializeExpandedUris(m) {
-    const o = {};
-    for (const [k, v] of m) o[k] = { nodeIds: [...v.nodeIds], edgeIds: [...v.edgeIds] };
-    return o;
-  }
-  function deserializeExpandedUris(o) {
-    const m = new Map();
-    for (const k of Object.keys(o || {})) {
-      m.set(k, { nodeIds: new Set(o[k].nodeIds || []), edgeIds: new Set(o[k].edgeIds || []) });
-    }
-    return m;
-  }
-  // Map<uri,Set<'in'|'out'>> → plain object.
-  function serializeExpandedDirs(m) {
-    const o = {};
-    for (const [k, v] of m) o[k] = [...v];
-    return o;
-  }
-  function deserializeExpandedDirs(o) {
-    const m = new Map();
-    for (const k of Object.keys(o || {})) m.set(k, new Set(o[k] || []));
-    return m;
-  }
-
   function buildStateSnapshot() {
     const snap = {
       v: STATE_VERSION,
@@ -912,8 +853,7 @@
         edges: graphEdges,
         offset: graphOffset,
         hasMore: graphHasMore,
-        expandedUris: serializeExpandedUris(browseExpandedUris),
-        expandedDirs: serializeExpandedDirs(browseExpandedDirs),
+        ...expansion.serialize(),
       };
     }
     return snap;
@@ -975,8 +915,8 @@
       graphEdges = snap.graph.edges || [];
       graphOffset = snap.graph.offset || 0;
       graphHasMore = !!snap.graph.hasMore;
-      browseExpandedUris = deserializeExpandedUris(snap.graph.expandedUris);
-      browseExpandedDirs = deserializeExpandedDirs(snap.graph.expandedDirs);
+      expansion.restore(snap.graph);
+      expansion = expansion;
     }
     return true;
   }
@@ -988,7 +928,7 @@
   $: if (_persistReady) {
     void (scopeItems, dsVersions, scopeGraphs, fieldFilters, facetChips, filterGraph,
      tableSearch, page, pageSize, viewMode, triples, total, hasMore,
-     graphNodes, graphEdges, browseExpandedUris, browseExpandedDirs);
+     graphNodes, graphEdges, expansion);
     saveState();
   }
 
