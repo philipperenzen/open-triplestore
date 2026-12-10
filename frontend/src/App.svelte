@@ -364,7 +364,7 @@
         : $t('system.backendDegraded') || 'Backend degraded';
 </script>
 
-<svelte:head><title>{BRAND}</title></svelte:head>
+<svelte:head><title>{pageMeta.title ? `${pageMeta.title} · ${BRAND}` : BRAND}</title></svelte:head>
 
 {#if $isLoading}
   <div class="app-loading">
@@ -373,6 +373,7 @@
 {:else}
 <Router>
   <div class="app-shell">
+    <a class="skip-link" href="#main-content" on:click|preventDefault={() => document.getElementById('main-content')?.focus()}>{$t('nav.skipToContent')}</a>
     <!-- Shared gradient defs for the brand mark (ring + knowledge-graph nodes) -->
     <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
       <defs>
@@ -469,7 +470,7 @@
             <nav class="nav-group" aria-label={section.titleKey ? $t(section.titleKey) : section.title}>
               {#each section.items as item}
                 {#if (!item.authRequired || authed) && (!item.adminOnly || $isAdmin)}
-                <Link to={item.to} class={`nav-item ${item.match(currentPath) ? 'selected' : ''}`} on:click={navClick}>
+                <Link to={item.to} class={`nav-item ${item.match(currentPath) ? 'selected' : ''}`} aria-current={item.match(currentPath) ? 'page' : undefined} on:click={navClick}>
                   <svelte:component this={item.icon} size={16} />
                   <span class="nav-item-label">{item.label || $t(item.labelKey)}</span>
                 </Link>
@@ -484,43 +485,43 @@
           <div class="sidebar-section">
             <div class="sidebar-heading">{$t('nav.admin')}</div>
             <nav class="nav-group" aria-label={$t('nav.admin')}>
-              <Link to="/admin/users" class={`nav-item ${currentPath.startsWith('/admin/users') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/users" class={`nav-item ${currentPath.startsWith('/admin/users') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/users') ? 'page' : undefined} on:click={navClick}>
                 <UsersIcon size={16} />
                 <span class="nav-item-label">{$t('nav.users')}</span>
               </Link>
-              <Link to="/admin/security" class={`nav-item ${currentPath.startsWith('/admin/security') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/security" class={`nav-item ${currentPath.startsWith('/admin/security') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/security') ? 'page' : undefined} on:click={navClick}>
                 <Shield size={16} />
                 <span class="nav-item-label">{$t('nav.securityAcl')}</span>
               </Link>
-              <Link to="/admin/llm" class={`nav-item ${currentPath.startsWith('/admin/llm') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/llm" class={`nav-item ${currentPath.startsWith('/admin/llm') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/llm') ? 'page' : undefined} on:click={navClick}>
                 <Activity size={16} />
                 <span class="nav-item-label">{$t('nav.adminLlm')}</span>
               </Link>
-              <Link to="/admin/operations" class={`nav-item ${currentPath.startsWith('/admin/operations') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/operations" class={`nav-item ${currentPath.startsWith('/admin/operations') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/operations') ? 'page' : undefined} on:click={navClick}>
                 <Gauge size={16} />
                 <span class="nav-item-label">{$t('nav.adminOperations')}</span>
               </Link>
-              <Link to="/admin/maintenance" class={`nav-item ${currentPath.startsWith('/admin/maintenance') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/maintenance" class={`nav-item ${currentPath.startsWith('/admin/maintenance') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/maintenance') ? 'page' : undefined} on:click={navClick}>
                 <HardDrive size={16} />
                 <span class="nav-item-label">{$t('nav.adminMaintenance')}</span>
               </Link>
-              <Link to="/admin/ldes" class={`nav-item ${currentPath.startsWith('/admin/ldes') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/ldes" class={`nav-item ${currentPath.startsWith('/admin/ldes') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/ldes') ? 'page' : undefined} on:click={navClick}>
                 <Rss size={16} />
                 <span class="nav-item-label">{$t('nav.adminLdes')}</span>
               </Link>
-              <Link to="/admin/prefixes" class={`nav-item ${currentPath.startsWith('/admin/prefixes') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/prefixes" class={`nav-item ${currentPath.startsWith('/admin/prefixes') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/prefixes') ? 'page' : undefined} on:click={navClick}>
                 <Tags size={16} />
                 <span class="nav-item-label">{$t('nav.adminPrefixes')}</span>
               </Link>
-              <Link to="/admin/feedback" class={`nav-item ${currentPath.startsWith('/admin/feedback') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/feedback" class={`nav-item ${currentPath.startsWith('/admin/feedback') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/feedback') ? 'page' : undefined} on:click={navClick}>
                 <MessageSquareText size={16} />
                 <span class="nav-item-label">{$t('nav.adminFeedback')}</span>
               </Link>
-              <Link to="/admin/settings" class={`nav-item ${currentPath.startsWith('/admin/settings') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/settings" class={`nav-item ${currentPath.startsWith('/admin/settings') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/settings') ? 'page' : undefined} on:click={navClick}>
                 <SlidersHorizontal size={16} />
                 <span class="nav-item-label">{$t('nav.adminSettings')}</span>
               </Link>
-              <Link to="/admin/docs" class={`nav-item ${currentPath.startsWith('/admin/docs') ? 'selected' : ''}`} on:click={navClick}>
+              <Link to="/admin/docs" class={`nav-item ${currentPath.startsWith('/admin/docs') ? 'selected' : ''}`} aria-current={currentPath.startsWith('/admin/docs') ? 'page' : undefined} on:click={navClick}>
                 <SettingsIcon size={16} />
                 <span class="nav-item-label">{$t('nav.documentation')}</span>
               </Link>
@@ -613,7 +614,7 @@
       </div>
     </aside>
 
-    <main class="workspace-shell">
+    <main class="workspace-shell" id="main-content" tabindex="-1">
       <header class="topbar-shell">
         <div class="min-w-0">
           <div class="eyebrow">{currentPath === '/' ? $t('nav.overview') : $t('topbar.currentWorkspace')}</div>
@@ -979,6 +980,22 @@
 {/if}
 
 <style>
+  /* Skip link: off-screen until it takes keyboard focus. */
+  .skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: -4rem;
+    z-index: 10000;
+    padding: 0.5rem 0.9rem;
+    border-radius: 10px;
+    background: var(--brand-600);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .skip-link:focus { top: 0.75rem; }
+  .workspace-shell:focus { outline: none; }
+
   .app-shell {
     display: grid;
     grid-template-columns: 248px minmax(0, 1fr);
