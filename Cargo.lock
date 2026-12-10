@@ -3972,9 +3972,9 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "lopdf"
-version = "0.47.0"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6ad532ff9262dd4bfd6e085400cbb39959d48cb8d08518b01b68f77bdf6feca"
+checksum = "e32d92ba4102ffe82657c3a174078dac23c6ba3190357ff0dd4e8c10585a3328"
 dependencies = [
  "aes",
  "bitflags 2.13.2",
@@ -3990,7 +3990,6 @@ dependencies = [
  "log",
  "md-5",
  "nom 8.0.0",
- "rand 0.10.4",
  "rangemap",
  "rayon",
  "sha2 0.11.3",
@@ -4999,7 +4998,7 @@ dependencies = [
  "oxiri",
  "oxsdatatypes",
  "rand 0.9.5",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
 ]
 
