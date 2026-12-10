@@ -489,7 +489,7 @@ kbd {
 .dark tr:hover td { background: rgba(126, 214, 208, 0.06); }
 
 :root[data-theme="dark"] kbd,
-.dark kbd { background: rgba(255, 255, 255, 0.06); color: var(--ink-300); border-color: var(--line-strong); }
+.dark kbd { background: rgba(255, 255, 255, 0.06); color: var(--ink-600); border-color: var(--line-strong); }
 
 :root[data-theme="dark"] .info-btn,
 .dark .info-btn { background: rgba(255, 255, 255, 0.04); color: var(--ink-700); border-color: var(--line-strong); }
@@ -500,7 +500,7 @@ kbd {
 .dark .stat-pill { background: linear-gradient(135deg, var(--bg-strong), var(--bg-soft)); border-color: var(--line-soft); }
 
 :root[data-theme="dark"] .pill,
-.dark .pill { background: rgba(255, 255, 255, 0.06); color: var(--ink-300); }
+.dark .pill { background: rgba(255, 255, 255, 0.06); color: var(--ink-600); }
 
 :root[data-theme="dark"] .error,
 .dark .error { color: #fecaca; background: rgba(220, 38, 38, 0.14); border-color: rgba(220, 38, 38, 0.4); }
