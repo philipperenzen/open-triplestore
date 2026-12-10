@@ -30,6 +30,12 @@ const FOCUSABLE = [
   'select:not([disabled])',
   'textarea:not([disabled])',
   '[contenteditable="true"]',
+  'audio[controls]',
+  'video[controls]',
+  'iframe',
+  'embed',
+  'object',
+  'summary',
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 

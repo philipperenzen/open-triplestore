@@ -159,3 +159,22 @@ describe('dialogFocus', () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('dialogFocus: media and embedded content are focusable', () => {
+  for (const html of [
+    '<video controls></video>',
+    '<audio controls></audio>',
+    '<iframe title="x"></iframe>',
+    '<embed type="application/pdf">',
+    '<object data="x.pdf"></object>',
+    '<details><summary>More</summary>text</details>',
+  ]) {
+    it(`Tab from a button continues into ${html}`, async () => {
+      const { el } = makeDialog('<button id="a">A</button>' + html);
+      await tick();
+      const a = el.querySelector('#a') as HTMLElement;
+      a.focus();
+      expect(press(a, 'Tab').defaultPrevented).toBe(false);
+    });
+  }
+});
