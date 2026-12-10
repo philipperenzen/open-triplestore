@@ -93,7 +93,7 @@ Three facts worth knowing before an instance is exposed:
 | `GET` | `/api/models/{id}/versions` | **none** | The versions of an entry the caller may see (`404` otherwise), each with its sub-graphs; the graphs that are requirement profiles are listed with their base in `sub_graph_profiles`. `…/versions/{ver}` gives one. |
 | `GET` | `/api/models/{id}/versions/{ver}/data` | **none** | A published version's graphs as RDF, to whoever may see the entry: a public model anonymously, a private one to its owner, the owner organisation's members and admins (`404` to everyone else, so the entry cannot be discovered). The sub-graphs come merged into one graph; `?graphs=named` with `format=trig` or `nquads` writes each as its own named graph (see [Profiles in listings and downloads](shacl.md#profiles-in-listings-and-downloads)). |
 | `DELETE` | `/api/models/{id}/versions/{ver}` | **token** | Delete one version, its graphs and its registry record: admins, and publishers who may write the entry (`403` otherwise). `409` for a published version without `?force=true`, and while datasets depend on it whatever `force` says; see [models.md](models.md#deleting-a-version). |
-| `PATCH` | `/api/models/{id}/versions/{ver}/data` | **token** | Add and remove statements in a draft version, blank nodes included; whoever may write the entry (its owner, an admin of the owning organisation, an admin), `401` otherwise. See [Editing a model draft](#editing-a-model-draft). |
+| `PATCH` | `/api/models/{id}/versions/{ver}/data` | **token** | Add and remove statements in a draft version, blank nodes included; whoever may write the entry (its owner, an admin of the owning organisation, an admin), `403` otherwise. See [Editing a model draft](#editing-a-model-draft). |
 | `GET` | `/api/models/{id}/versions/{ver}/profile` | **none** | The version flattened for a mapping proposer (classes, properties, shapes, enumerations). Read by exactly who may read `/data`; it used to sit behind the admin-gated sources router and answer `401` for a public model. |
 | `GET` | `/api/organisations` | **none** | Anonymously, only organisations that own something public. |
 | `POST` | `/api/organisations` | **admin** | Provisioning an organisation is an operator action. |
@@ -190,7 +190,7 @@ Use the **Copy URL** buttons on dataset, organisation, and model detail pages to
 
 `PATCH /api/models/{id}/versions/{ver}/data` adds and removes statements in a
 version that is still a **draft**. It needs write access to the entry: its
-owner, an admin of the owning organisation, or an admin (`401` for anyone
+owner, an admin of the owning organisation, or an admin (`403` for anyone
 else). A version that is staged, published or deprecated answers `400`.
 
 ```json

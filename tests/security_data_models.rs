@@ -341,7 +341,7 @@ async fn upload_requires_write_access_to_the_model() {
         .unwrap();
     assert_eq!(
         resp.status(),
-        StatusCode::UNAUTHORIZED,
+        StatusCode::FORBIDDEN,
         "a user without write access to the model must not reach the upload handler"
     );
     // The foreign upload wrote nothing anywhere near the model's graphs.
@@ -787,4 +787,190 @@ async fn a_models_collaborators_are_listed_without_members_or_addresses_to_outsi
     let (st, body) = av_get(&w.app, uri, Some(&w.writer)).await;
     assert_eq!(st, StatusCode::OK, "{body}");
     assert!(body.contains("writer@av.example"), "{body}");
+}
+
+/// Sends one JSON request (an empty body when `body` is `None`) with a bearer
+/// token and returns the status.
+async fn status_of(
+    state: &open_triplestore::server::AppState,
+    method: Method,
+    uri: &str,
+    token: &str,
+    body: Option<&str>,
+) -> StatusCode {
+    let mut req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"));
+    if body.is_some() {
+        req = req.header(header::CONTENT_TYPE, "application/json");
+    }
+    test_app(state.clone())
+        .oneshot(
+            req.body(Body::from(body.unwrap_or("").to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+}
+
+/// A signed-in caller who may not write to a model gets 403, never 401: 401
+/// means "not authenticated" and makes clients renew the session and resend.
+/// Model `m1` (draft 1.0) belongs to `adm`; `joe` and `pam` own nothing, and
+/// `pam` may publish so the branch route reaches its ownership check.
+#[tokio::test]
+async fn writes_to_a_foreign_model_are_forbidden_not_unauthorized() {
+    let (state, _admin, _graph) = model_with_draft();
+    for (id, name, publish) in [("u_joe", "joe", false), ("u_pam", "pam", true)] {
+        state
+            .auth_db
+            .create_user(id, name, &format!("{name}@t.com"), "h", SystemRole::User)
+            .unwrap();
+        if publish {
+            state.auth_db.update_user_can_publish(id, true).unwrap();
+        }
+    }
+    let joe = mint_token("u_joe", "joe", "user");
+    let pam = mint_token("u_pam", "pam", "user");
+
+    let cases: [(&str, Method, &str, Option<&str>, &str); 9] = [
+        (
+            "update entry",
+            Method::PATCH,
+            "/api/models/m1",
+            Some(r#"{"title":"T"}"#),
+            &joe,
+        ),
+        (
+            "version notes",
+            Method::PATCH,
+            "/api/models/m1/versions/1.0",
+            Some(r#"{"notes":"n"}"#),
+            &joe,
+        ),
+        (
+            "patch data",
+            Method::PATCH,
+            "/api/models/m1/versions/1.0/data",
+            Some("{}"),
+            &joe,
+        ),
+        (
+            "create draft",
+            Method::POST,
+            "/api/models/m1/versions/1.0/draft",
+            Some(r#"{"target_version":"2.0"}"#),
+            &joe,
+        ),
+        (
+            "create branch",
+            Method::POST,
+            "/api/models/m1/branches",
+            Some(r#"{"branch":"b","from_version":"1.0"}"#),
+            &pam,
+        ),
+        (
+            "merge",
+            Method::POST,
+            "/api/models/m1/merge",
+            Some(r#"{"from":"1.0","into":"1.0"}"#),
+            &joe,
+        ),
+        (
+            "rebase",
+            Method::POST,
+            "/api/models/m1/versions/1.0/rebase",
+            Some("{}"),
+            &joe,
+        ),
+        (
+            "stage",
+            Method::POST,
+            "/api/models/m1/versions/1.0/stage",
+            None,
+            &joe,
+        ),
+        (
+            "stage sub-graph",
+            Method::POST,
+            "/api/models/m1/versions/1.0/subgraph/stage",
+            Some(r#"{"graph":"shapes"}"#),
+            &joe,
+        ),
+    ];
+    for (what, method, uri, body, token) in cases {
+        assert_eq!(
+            status_of(&state, method, uri, token, body).await,
+            StatusCode::FORBIDDEN,
+            "{what}: a signed-in user without write access is forbidden"
+        );
+    }
+}
+
+/// Registering a model: refusing an owner the caller cannot act as, and a
+/// public listing without publisher rights, are 403 for a signed-in user.
+#[tokio::test]
+async fn creating_a_model_beyond_ones_rights_is_forbidden() {
+    let (state, _admin, _graph) = model_with_draft();
+    state
+        .auth_db
+        .create_user("u_joe", "joe", "j@t.com", "h", SystemRole::User)
+        .unwrap();
+    let joe = mint_token("u_joe", "joe", "user");
+
+    let foreign_owner = r#"{"title":"Mine","namespace":"http://ex.org/mine#","owner_type":"user","owner_id":"adm"}"#;
+    assert_eq!(
+        status_of(
+            &state,
+            Method::POST,
+            "/api/models",
+            &joe,
+            Some(foreign_owner)
+        )
+        .await,
+        StatusCode::FORBIDDEN,
+        "owner the caller cannot act as"
+    );
+    let public = r#"{"title":"Mine","namespace":"http://ex.org/mine#","is_public":true}"#;
+    assert_eq!(
+        status_of(&state, Method::POST, "/api/models", &joe, Some(public)).await,
+        StatusCode::FORBIDDEN,
+        "public model without publisher rights"
+    );
+}
+
+/// A guest allowed to write (`OTS_GUEST_CAPABILITIES=write`) but not to create
+/// datasets is signed in and may not register models: 403.
+#[tokio::test]
+async fn a_guest_may_not_create_models_and_is_told_so_with_403() {
+    let (state, _admin, _graph) = model_with_draft();
+    state
+        .auth_db
+        .create_user("u_gus", "gus", "g@t.com", "h", SystemRole::Guest)
+        .unwrap();
+    open_triplestore::config::runtime::set(&state.auth_db, "OTS_GUEST_CAPABILITIES", Some("write"))
+        .unwrap();
+    let gus = mint_token("u_gus", "gus", "guest");
+    let body = r#"{"title":"Mine","namespace":"http://ex.org/mine#"}"#;
+    assert_eq!(
+        status_of(&state, Method::POST, "/api/models", &gus, Some(body)).await,
+        StatusCode::FORBIDDEN
+    );
+}
+
+/// Deleting a registry entry needs a super-admin; an ordinary signed-in user
+/// is forbidden, not unauthenticated.
+#[tokio::test]
+async fn deleting_an_entry_as_a_non_super_admin_is_forbidden() {
+    let (state, _admin, _graph) = model_with_draft();
+    state
+        .auth_db
+        .create_user("u_joe", "joe", "j@t.com", "h", SystemRole::User)
+        .unwrap();
+    let joe = mint_token("u_joe", "joe", "user");
+    assert_eq!(
+        status_of(&state, Method::DELETE, "/api/models/m1", &joe, None).await,
+        StatusCode::FORBIDDEN
+    );
 }

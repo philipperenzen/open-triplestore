@@ -4843,12 +4843,20 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
         (403 for any other version, here and on /diff, /merge/preview and /term), including a \
         copy the seeder kept aside (`{version}-kept-{n}`) when the stored copy differed from the \
         file.";
-    // Every way of creating, changing or publishing content in an entry whose
-    // content allows no altered copies (IMBOR) is refused.
-    const NO_DERIVATIVES_403: (&str, &str) = (
+    // A write is refused to a caller who may not write the entry. Every way of
+    // creating, changing or publishing content in an entry whose content
+    // allows no altered copies (IMBOR) is refused to everyone.
+    const WRITE_403: (&str, &str) = (
         "403",
-        "The entry holds content whose licence allows no altered copies (IMBOR): no upload, \
-         edit, draft, branch, merge, rebase or publish",
+        "The caller may not write the entry, or it holds content whose licence allows no \
+         altered copies (IMBOR): no upload, edit, draft, branch, merge, rebase or publish",
+    );
+    const WRITER_403: (&str, &str) = ("403", "The caller may not write the entry");
+    const ADMIN_403: (&str, &str) = ("403", "Admin access required");
+    const PUBLISH_403: (&str, &str) = (
+        "403",
+        "Admin access required, or the entry holds content whose licence allows no altered \
+         copies (IMBOR)",
     );
 
     for (tag, base, lookup, lookup_summary, lookup_desc) in [(
@@ -4888,7 +4896,11 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                         vec![
                             ("201", "Created"),
                             ("401", "Authentication required"),
-                            ("403", "Publisher rights required"),
+                            (
+                                "403",
+                                "Publisher rights required, or the caller may not create models \
+                                 or may not act as the owner",
+                            ),
                         ],
                         true,
                     ),
@@ -4918,7 +4930,15 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                         &format!("Update ({tag})"),
                         "Update entry metadata.",
                         vec![],
-                        vec![("200", "Updated"), ("401", "Authentication required")],
+                        vec![
+                            ("200", "Updated"),
+                            ("401", "Authentication required"),
+                            (
+                                "403",
+                                "The caller may not write the entry; changing its owner needs \
+                                 an admin, making it public needs publisher rights",
+                            ),
+                        ],
                         true,
                     ),
                 ),
@@ -4929,7 +4949,11 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                         &format!("Delete ({tag})"),
                         "Delete the entry.",
                         vec![],
-                        vec![("204", "Deleted"), ("401", "Authentication required")],
+                        vec![
+                            ("204", "Deleted"),
+                            ("401", "Authentication required"),
+                            ("403", "Super-admin access required"),
+                        ],
                         true,
                     ),
                 ),
@@ -5013,7 +5037,12 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                         vec![
                             ("201", "Created branch"),
                             ("401", "Authentication required"),
-                            NO_DERIVATIVES_403,
+                            (
+                                "403",
+                                "Publisher access required, the caller may not write the \
+                                 entry, or it holds content whose licence allows no altered \
+                                 copies (IMBOR)",
+                            ),
                         ],
                         true,
                     ),
@@ -5068,7 +5097,7 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                         ("201", "Merged draft"),
                         ("400", "from and into are the same version"),
                         ("401", "Authentication required"),
-                        NO_DERIVATIVES_403,
+                        WRITE_403,
                         ("409", "Merge conflict"),
                     ],
                     true,
@@ -5146,7 +5175,7 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                         vec![
                             ("201", "Created version"),
                             ("401", "Authentication required"),
-                            NO_DERIVATIVES_403,
+                            WRITE_403,
                         ],
                         true,
                     ),
@@ -5182,7 +5211,11 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                         &format!("Update version ({tag})"),
                         "Edit a version's metadata.",
                         vec![],
-                        vec![("200", "Updated"), ("401", "Authentication required")],
+                        vec![
+                            ("200", "Updated"),
+                            ("401", "Authentication required"),
+                            WRITER_403,
+                        ],
                         true,
                     ),
                 ),
@@ -5255,7 +5288,7 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                         vec![
                             ("200", "Updated"),
                             ("401", "Authentication required"),
-                            NO_DERIVATIVES_403,
+                            WRITE_403,
                         ],
                         true,
                     ),
@@ -5279,15 +5312,16 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
                         &format!("{summary} ({tag})"),
                         &format!("Transition a version to the `{state}` lifecycle state."),
                         vec![],
-                        if matches!(state, "draft" | "publish" | "rebase") {
-                            vec![
-                                ("200", "Transitioned"),
-                                ("401", "Authentication required"),
-                                NO_DERIVATIVES_403,
-                            ]
-                        } else {
-                            vec![("200", "Transitioned"), ("401", "Authentication required")]
-                        },
+                        vec![
+                            ("200", "Transitioned"),
+                            ("401", "Authentication required"),
+                            match state {
+                                "draft" | "rebase" => WRITE_403,
+                                "stage" => WRITER_403,
+                                "publish" => PUBLISH_403,
+                                _ => ADMIN_403,
+                            },
+                        ],
                         true,
                     ),
                 )],
@@ -5297,7 +5331,7 @@ vault:<mount>/data/<path>#<key>), never a value: nothing here accepts or returns
             mount(paths, &format!("{base}/:id/versions/:ver/subgraph/{state}"), vec![
                 (M::Post, o(tag, &format!("Subgraph {state} ({tag})"),
                     &format!("Apply the `{state}` transition to a single subgraph of the version rather than the whole entry."),
-                    vec![], vec![("200", "Transitioned"), ("401", "Authentication required")], true)),
+                    vec![], vec![("200", "Transitioned"), ("401", "Authentication required"), match state { "stage" => WRITER_403, "publish" => PUBLISH_403, _ => ADMIN_403 }], true)),
             ]);
         }
     }

@@ -447,7 +447,7 @@ pub async fn create_data_model(
     // own models, and the import wizard suggests registering model files here —
     // advice a non-admin could not follow.)
     if !user.can_create_datasets(&state.auth_db) {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "This account is not permitted to create data models".to_string(),
         ));
     }
@@ -477,13 +477,13 @@ pub async fn create_data_model(
             .can_act_as_owner(&user.user_id, parsed_owner, &owner_id)
             .map_err(|e| AppError::Internal(e.to_string()))?
         {
-            return Err(AppError::Unauthorized(
+            return Err(AppError::Forbidden(
                 "You may only create data models owned by yourself or an organisation you belong to"
                     .to_string(),
             ));
         }
         if is_public && !user.is_publisher() {
-            return Err(AppError::Unauthorized(
+            return Err(AppError::Forbidden(
                 "Publisher access is required to create a public data model".to_string(),
             ));
         }
@@ -561,7 +561,7 @@ pub async fn delete_data_model(
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, AppError> {
     if user.role != SystemRole::SuperAdmin {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Super-admin access required to delete an ontology".to_string(),
         ));
     }
@@ -605,7 +605,7 @@ pub async fn update_data_model(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }
@@ -851,7 +851,7 @@ pub async fn update_version_notes(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }
@@ -1122,7 +1122,7 @@ pub async fn upload_version(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }
@@ -1421,7 +1421,7 @@ pub async fn patch_version_data(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }
@@ -1955,7 +1955,7 @@ pub async fn create_draft(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }
@@ -2070,7 +2070,7 @@ pub async fn create_branch(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }
@@ -2272,7 +2272,7 @@ pub async fn merge_apply(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }
@@ -2461,7 +2461,7 @@ pub async fn rebase_version(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }
@@ -2620,7 +2620,7 @@ pub async fn stage_version(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }
@@ -3161,7 +3161,7 @@ async fn transition_sub_graph(
         )
         .map_err(|e| AppError::Internal(e.to_string()))?
     {
-        return Err(AppError::Unauthorized(
+        return Err(AppError::Forbidden(
             "Write access to this data model required".to_string(),
         ));
     }

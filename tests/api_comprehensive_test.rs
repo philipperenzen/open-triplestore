@@ -5243,7 +5243,7 @@ mod visibility_leaks {
             .unwrap();
         assert_eq!(
             resp.status(),
-            StatusCode::UNAUTHORIZED,
+            StatusCode::FORBIDDEN,
             "Non-owner publisher must NOT be able to PATCH another user's data-model"
         );
     }
@@ -5422,7 +5422,7 @@ mod visibility_leaks {
             .unwrap();
         assert_eq!(
             resp.status(),
-            StatusCode::UNAUTHORIZED,
+            StatusCode::FORBIDDEN,
             "Non-owner publisher must NOT be able to PATCH version data"
         );
     }
@@ -6029,7 +6029,7 @@ mod visibility_leaks {
             .unwrap();
         assert_eq!(
             resp.status(),
-            StatusCode::UNAUTHORIZED,
+            StatusCode::FORBIDDEN,
             "Non-owner publisher must NOT PATCH another user's vocabulary"
         );
     }
@@ -6089,7 +6089,7 @@ mod visibility_leaks {
             .unwrap();
         assert_eq!(
             resp.status(),
-            StatusCode::UNAUTHORIZED,
+            StatusCode::FORBIDDEN,
             "Org member (non-admin) must NOT mutate org-owned data-model"
         );
     }
