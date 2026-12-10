@@ -38,6 +38,7 @@
   import { safeExternalUrl } from '../lib/safeUrl.js';
   import { copyToClipboard } from '../lib/clipboard.js';
   import { Plus, Trash2, X, UserPlus, Terminal, Database, Network, Rows3, Activity, Edit2, Loader2, Upload, Copy, CheckCheck, Users, Building2, Globe, Mail, Link as LinkIcon, ChevronRight, Info, Hash, Bookmark, Boxes } from 'lucide-svelte';
+  import { askConfirm } from '../lib/confirm';
   import ConfirmModal from '../components/ConfirmModal.svelte';
   import OrganisationMetadataDialog from '../components/OrganisationMetadataDialog.svelte';
   import Avatar from '../components/Avatar.svelte';
@@ -484,9 +485,16 @@
     }
   }
 
-  async function handleRemoveGroupMember(userId) {
+  async function handleRemoveGroupMember(m) {
     if (!manageGroup) return;
     manageError = '';
+    const userId = m.user_id || m.user?.id;
+    const ok = await askConfirm({
+      title: $t('pages.orgDetail.removeFromTeam'),
+      message: $t('pages.orgDetail.confirmRemoveTeamMemberMsg', { values: { name: m.username || m.user?.username || userId } }),
+      confirmLabel: $t('pages.orgDetail.removeMember'),
+    });
+    if (!ok) return;
     try {
       await removeGroupMember(id, manageGroup.id, userId);
       await refreshManageGroup();
@@ -1112,7 +1120,7 @@
                 <span class="gm-name-text">{m.username || m.user?.username || m.user_id}</span>
                 {#if m.role}<span class="member-role-chip">{m.role}</span>{/if}
               </span>
-              <button class="btn btn-xs btn-ghost btn-danger" title={$t('pages.orgDetail.removeFromTeam')} on:click={() => handleRemoveGroupMember(m.user_id || m.user?.id)}>
+              <button class="btn btn-xs btn-ghost btn-danger" title={$t('pages.orgDetail.removeFromTeam')} on:click={() => handleRemoveGroupMember(m)}>
                 <Trash2 size={13} />
               </button>
             </li>

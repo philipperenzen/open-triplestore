@@ -1477,7 +1477,8 @@
       "updatedDate": "Updated {date}",
       "everyoneIsMember": "Everyone is already a member.",
       "confirmRemoveMemberTitle": "Remove member",
-      "confirmRemoveMemberMsg": "Remove {name} from this organisation? Their dataset access via this organisation ends immediately."
+      "confirmRemoveMemberMsg": "Remove {name} from this organisation? Their dataset access via this organisation ends immediately.",
+      "confirmRemoveTeamMemberMsg": "Remove {name} from this team? The access to this team's datasets that the membership gives ends immediately."
     },
     "login": {
       "title": "Sign in",
@@ -2072,6 +2073,8 @@
       "guestSweptDisabled": "Disabled {n} guest account(s) — they'll see \"Guest access has been disabled by the administrator\" at sign-in.",
       "tabClients": "Sign-in apps",
       "clientsHint": "Client apps that sign their users in AGAINST this store (OIDC provider). Each client lists its exact redirect URLs; public clients use PKCE, confidential ones a secret. Clients can also be seeded via OTS_OAUTH_CLIENTS_JSON.",
+      "confirmDeleteClient": "Delete the sign-in app {name}? Apps that use it can no longer sign in, and the refresh tokens issued to it are deleted, so their users are signed out when their current session ends.",
+      "confirmDeleteSamlKey": "Delete SP key {kid}? If the identity provider still encrypts assertions for this key's certificate, the store can no longer decrypt them and those sign-ins fail.",
       "clientsEmpty": "No sign-in apps registered yet.",
       "clientPublic": "Public client (PKCE)",
       "clientConfidential": "Confidential client",
