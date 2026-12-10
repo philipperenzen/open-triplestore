@@ -98,6 +98,10 @@ make nextest
 # equivalent to: cargo nextest run --features full
 ```
 
+With the default `FEATURES=full`, the test targets that require `test-utils`
+are skipped. Include them with `make nextest FEATURES='$(CI_FEATURES)'`, or run
+`make ci` for the format check, clippy and test run that CI does.
+
 > nextest does **not** run doctests. If you have doctests to check, run
 > `cargo test --doc --features full` separately. CI still runs `cargo test`, so
 > nextest is a local convenience, not a replacement for the gate.

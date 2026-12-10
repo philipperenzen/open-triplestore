@@ -966,7 +966,8 @@ image, and which CI compiles — are listed in [docs/build-features.md](docs/bui
 # Backend
 cargo build               # debug
 cargo build --release     # optimised
-cargo test                # all tests
+cargo test                # default features only; skips test targets that need `test-utils`
+                          # (`make ci` runs what CI runs: fmt check, clippy, all tests)
 cargo bench               # benchmarks (HTML report in target/criterion/)
 
 # Frontend
