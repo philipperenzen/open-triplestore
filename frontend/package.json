@@ -28,7 +28,7 @@
     "@rdfjs/types": "^2.0.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tailwindcss/vite": "^4.3.5",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/svelte": "^5.4.2",
     "@types/n3": "^1.26.6",
     "@typescript-eslint/parser": "^8.74.0",
