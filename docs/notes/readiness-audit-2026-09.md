@@ -1,5 +1,16 @@
 # Platform readiness audit — 2026-09-01
 
+> **Status as of 2026-12-10: historical snapshot of v0.6.0.** The body below is unchanged and
+> several of its headline findings no longer hold. Addressed since:
+> - No `default` feature: `Cargo.toml:125` now has `default = ["full"]`.
+> - No TypeScript type-checking: `frontend/tsconfig.json` exists, `frontend/package.json:23` has a
+>   `typecheck` script, and `.github/workflows/ci.yml:514` runs it.
+> - No PR-triggered e2e: `.github/workflows/e2e.yml:13` runs on `pull_request` (path-filtered).
+> - Stale README conformance table: the table is generated, and `scripts/conformance_table.py --check`
+>   gates it in the `docs-parity` job of `.github/workflows/ci.yml`.
+>
+> Findings not listed here were not re-checked.
+
 > Produced by a 12-agent read-only sweep of the repo at v0.6.0 (`feat/platform-readiness`),
 > answering "what is lacking, what does not work as intended". Every entry carries file:line
 > evidence. Items marked HIGH were the input to Phases 1-3 of the readiness program; several
