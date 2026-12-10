@@ -69,6 +69,12 @@
      kept subtle so the animated banner reads through without smearing. */
   --glass-blur: 3px;
   --glass-blur-strong: 8px;
+
+  /* Focus-ring colours for surfaces whose colour does NOT follow the theme
+     (see the --focus-ring rules next to :focus-visible). Not redefined in dark
+     mode on purpose: a dark sidebar is dark in both themes. */
+  --focus-ring-on-dark: #b6e8e4;
+  --focus-ring-on-light: #1f5f6d;
 }
 
 html, body, #app { min-height: 100%; }
@@ -111,7 +117,9 @@ button, input, select, textarea { font: inherit; }
   padding: 0.6rem 1rem;
   border: 1px solid transparent;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--brand-300), var(--brand-600));
+  /* brand-600 -> brand-700 keeps white text at 4.9:1 or better across the
+     whole gradient in light mode. */
+  background: linear-gradient(135deg, var(--brand-600), var(--brand-700));
   color: white;
   cursor: pointer;
   font-size: 0.9rem;
@@ -123,6 +131,11 @@ button, input, select, textarea { font: inherit; }
 .btn:hover { transform: translateY(-1px); box-shadow: 0 10px 20px rgba(47, 122, 140, 0.28), inset 0 1px 0 rgba(255,255,255,0.2); }
 .btn:active { transform: translateY(0); filter: brightness(0.96); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; filter: grayscale(0.2); }
+/* In dark mode the brand ramp is brightened, so the primary button takes dark
+   text (8:1 or better). `:where()` keeps this at the specificity of `.btn`, so
+   variants that set their own colour (.btn-ghost, .btn-danger, component
+   buttons) still win. */
+:where(:root[data-theme="dark"], .dark) .btn { color: #0b1220; }
 
 .btn-sm { min-height: 2rem; padding: 0.35rem 0.75rem; font-size: 0.8rem; border-radius: 9px; }
 .btn-lg { min-height: 3rem; padding: 0.85rem 1.35rem; font-size: 1rem; border-radius: 14px; }
@@ -135,7 +148,9 @@ button, input, select, textarea { font: inherit; }
 }
 .btn-ghost:hover { background: white; border-color: var(--brand-300); color: var(--brand-700); box-shadow: var(--shadow-xs); }
 
-.btn-danger { background: linear-gradient(135deg, #f87171, #dc2626); box-shadow: 0 6px 14px rgba(220, 38, 38, 0.25); }
+/* Solid --danger-500 (#dc2626): white text 4.8:1 in both themes, 4.7:1 when
+   pressed. The old light-red start of the gradient was 2.8:1. */
+.btn-danger { background: var(--danger-500); color: white; box-shadow: 0 6px 14px rgba(220, 38, 38, 0.25); }
 .btn-danger:hover { box-shadow: 0 10px 20px rgba(220, 38, 38, 0.3); }
 
 /* ---- Forms ---- */
@@ -145,7 +160,9 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea {
   padding: 0.65rem 0.85rem;
   color: var(--ink-900);
   background: white;
-  border: 1px solid var(--line-strong);
+  /* ink-500 keeps the field's edge at 3.9:1 or better against white, cards and
+     the canvas (WCAG 1.4.11). Dark mode sets its own border colour below. */
+  border: 1px solid var(--ink-500);
   border-radius: 10px;
   transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
 }
@@ -214,7 +231,10 @@ tr:hover td { background: rgba(126, 214, 208, 0.06); }
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
-.muted { color: var(--ink-400); }
+/* Secondary text: ink-600 clears 4.5:1 on white, cards and the whole canvas
+   gradient in light mode, and is #94a3b8 in dark mode. ink-400 is for icons
+   and borders only. */
+.muted { color: var(--ink-600); }
 .mono { font-family: var(--font-mono); }
 .h-sep { height: 1px; background: var(--line-soft); border: none; margin: 0.75rem 0; }
 
@@ -333,12 +353,40 @@ kbd {
 .empty-state svg { color: var(--ink-300); }
 .empty-state strong { color: var(--ink-700); font-size: 1rem; }
 
-/* Focus ring for keyboard users */
+/* Focus ring for keyboard users: one solid 2px ring with a 2px gap, on every
+   focusable element. --brand-700 is the dark teal in light mode (#1f5f6d,
+   5.9:1 or better against the canvas, cards and white) and flips to the light
+   teal in dark mode (#7ED6D0, 9.2:1 or better against the dark surfaces).
+   It is an outline rather than a box-shadow because `.btn`, the inputs and
+   many components set their own box-shadow, which used to wipe the ring out.
+   `!important` because some 75 component styles say `outline: none` on focus;
+   a keyboard user has to see where they are on every one of them. */
 :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(126, 214, 208, 0.45);
-  border-radius: 6px;
+  outline: 2px solid var(--focus-ring, var(--brand-700)) !important;
+  outline-offset: 2px !important;
 }
+
+/* Surfaces that are dark in both themes (hard-coded in their components) take
+   the light ring: #b6e8e4 is 3.1:1 or better on all of them, including the
+   light end of the teal hero and cover gradients, where #7ED6D0 is 2.5:1. */
+.sidebar-shell,
+.mobile-topbar,
+.lang-menu,
+.health-popover,
+.hero-card,
+.ds-cover,
+.org-cover,
+.bulk-bar,
+.sparql-preview,
+.toast-container,
+.wt-head,
+.wt-info,
+.wt-hints { --focus-ring: var(--focus-ring-on-dark); }
+
+/* The walkthrough's 3D scene is daylight-bright in both themes (#dce6f0 while
+   it loads), so controls placed on it keep the dark ring in dark mode too. Its
+   dark overlays above still switch to the light ring. */
+.walk { --focus-ring: var(--focus-ring-on-light); }
 
 @media (max-width: 720px) {
   .card { padding: 1rem; border-radius: var(--radius-md); }
@@ -471,7 +519,7 @@ kbd {
 .dark tr:hover td { background: rgba(126, 214, 208, 0.06); }
 
 :root[data-theme="dark"] kbd,
-.dark kbd { background: rgba(255, 255, 255, 0.06); color: var(--ink-300); border-color: var(--line-strong); }
+.dark kbd { background: rgba(255, 255, 255, 0.06); color: var(--ink-600); border-color: var(--line-strong); }
 
 :root[data-theme="dark"] .info-btn,
 .dark .info-btn { background: rgba(255, 255, 255, 0.04); color: var(--ink-700); border-color: var(--line-strong); }
@@ -482,7 +530,7 @@ kbd {
 .dark .stat-pill { background: linear-gradient(135deg, var(--bg-strong), var(--bg-soft)); border-color: var(--line-soft); }
 
 :root[data-theme="dark"] .pill,
-.dark .pill { background: rgba(255, 255, 255, 0.06); color: var(--ink-300); }
+.dark .pill { background: rgba(255, 255, 255, 0.06); color: var(--ink-600); }
 
 :root[data-theme="dark"] .error,
 .dark .error { color: #fecaca; background: rgba(220, 38, 38, 0.14); border-color: rgba(220, 38, 38, 0.4); }
