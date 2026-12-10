@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { tHtml } from '../lib/i18n/html';
   import { onMount } from 'svelte';
   import { listOrganisations, createOrganisation, deleteOrganisation } from '../lib/api.js';
@@ -276,7 +277,7 @@
 <!-- Create organisation modal -->
 {#if showCreate}
   <div class="modal-backdrop" on:click={() => showCreate = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showCreate = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.organisations.createOrgAria')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showCreate = false }} aria-modal="true" aria-label={$t('pages.organisations.createOrgAria')} tabindex="-1">
       <div class="modal-header">
         <div class="modal-icon"><Building2 size={20} /></div>
         <div>

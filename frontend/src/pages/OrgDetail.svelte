@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { absoluteUrl } from '../lib/basePath';
   import { onMount } from 'svelte';
   import {
@@ -870,7 +871,7 @@
 
 <!-- Invite Member Modal -->
 {#if showInviteModal}
-  <div class="modal-overlay" on:click|self={() => showInviteModal = false} on:keydown={(e) => e.key === 'Escape' && (showInviteModal = false)} role="dialog" aria-modal="true" aria-label={$t('pages.orgDetail.inviteMemberAria')} tabindex="-1">
+  <div class="modal-overlay" on:click|self={() => showInviteModal = false} on:keydown={(e) => e.key === 'Escape' && (showInviteModal = false)} role="dialog" use:dialogFocus={{}} aria-modal="true" aria-label={$t('pages.orgDetail.inviteMemberAria')} tabindex="-1">
     <div class="modal-card">
       <div class="modal-header">
         <h3><UserPlus size={16} /> {$t('pages.orgDetail.inviteMember')}</h3>
@@ -1064,7 +1065,7 @@
 
 <!-- Create Group Modal -->
 {#if showGroupModal}
-  <div class="modal-overlay" on:click|self={() => showGroupModal = false} on:keydown={(e) => e.key === 'Escape' && (showGroupModal = false)} role="dialog" aria-modal="true" aria-label={$t('pages.orgDetail.createGroupAria')} tabindex="-1">
+  <div class="modal-overlay" on:click|self={() => showGroupModal = false} on:keydown={(e) => e.key === 'Escape' && (showGroupModal = false)} role="dialog" use:dialogFocus={{}} aria-modal="true" aria-label={$t('pages.orgDetail.createGroupAria')} tabindex="-1">
     <div class="modal-card">
       <div class="modal-header">
         <h3><Plus size={16} /> {$t('pages.orgDetail.addGroup')}</h3>
@@ -1090,7 +1091,7 @@
 
 <!-- Manage Group Members Modal -->
 {#if manageGroup}
-  <div class="modal-overlay" on:click|self={() => manageGroup = null} on:keydown={(e) => e.key === 'Escape' && (manageGroup = null)} role="dialog" aria-modal="true" aria-label={$t('pages.orgDetail.manageGroupAria')} tabindex="-1">
+  <div class="modal-overlay" on:click|self={() => manageGroup = null} on:keydown={(e) => e.key === 'Escape' && (manageGroup = null)} role="dialog" use:dialogFocus={{}} aria-modal="true" aria-label={$t('pages.orgDetail.manageGroupAria')} tabindex="-1">
     <div class="modal-card">
       <div class="modal-header">
         <h3><Users size={16} /> {$t('pages.orgDetail.groupMembersTitle', { values: { name: manageGroup.name } })}</h3>

@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { withBase } from '../lib/basePath';
   import { onMount, onDestroy } from 'svelte';
   import { delayedLoading } from '../lib/delayedLoading';
@@ -2104,7 +2105,7 @@
   <!-- svelte-ignore a11y-click-events-have-key-events -->
   <!-- svelte-ignore a11y-no-static-element-interactions -->
   <div class="modal-overlay" on:click={closeExport}>
-    <div class="modal" on:click|stopPropagation role="dialog" aria-modal="true" tabindex="-1">
+    <div class="modal" on:click|stopPropagation role="dialog" use:dialogFocus={{ onClose: closeExport }} aria-modal="true" tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title">{$i18nT('system.export')}</h3>
         <button class="modal-close" on:click={closeExport}><X size={16}/></button>

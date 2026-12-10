@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { toastError } from '../lib/toast';
   import { onMount, onDestroy, tick } from 'svelte';
   import { t } from 'svelte-i18n';
@@ -822,6 +823,7 @@
     <div
       class="memory-modal"
       role="dialog"
+      use:dialogFocus={{}}
       aria-modal="true"
       aria-label={$t('pages.llmChat.memoryTitle')}
       tabindex="-1"

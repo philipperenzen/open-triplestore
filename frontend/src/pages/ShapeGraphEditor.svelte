@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { tHtml } from '../lib/i18n/html';
   import { askConfirm } from '../lib/confirm';
   import { onMount } from 'svelte';
@@ -387,7 +388,7 @@
 
   {#if showAddShapes && set}
     <div class="modal-backdrop" on:click={() => (showAddShapes = false)} role="presentation">
-      <div class="modal modal-wide" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" tabindex="-1">
+      <div class="modal modal-wide" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => (showAddShapes = false) }} aria-modal="true" tabindex="-1">
         <header class="modal-head">
           <h3><Plus size={14} /> {$i18nT('pages.shapeGraphEditor.addShapesHeading')}</h3>
           <button class="icon-btn" on:click={() => (showAddShapes = false)}><X size={14} /></button>
@@ -403,7 +404,7 @@
 
   {#if showMeta}
     <div class="modal-backdrop" on:click={() => (showMeta = false)} role="presentation">
-      <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" tabindex="-1">
+      <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => (showMeta = false) }} aria-modal="true" tabindex="-1">
         <header class="modal-head">
           <h3><ShieldCheck size={14} /> {$i18nT('pages.shapeGraphEditor.metaValidationHeading')}</h3>
           <button class="icon-btn" on:click={() => (showMeta = false)}><X size={14} /></button>
@@ -440,7 +441,7 @@
 
   {#if showHistory}
     <div class="modal-backdrop" on:click={() => (showHistory = false)} role="presentation">
-      <div class="modal" class:modal-wide={preview} on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" tabindex="-1">
+      <div class="modal" class:modal-wide={preview} on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => (showHistory = false) }} aria-modal="true" tabindex="-1">
         <header class="modal-head">
           <h3><History size={14} /> {$i18nT('pages.shapeGraphEditor.revisionHistoryHeading')}</h3>
           <button class="icon-btn" on:click={() => (showHistory = false)}><X size={14} /></button>

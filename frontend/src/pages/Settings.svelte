@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { toastError } from '../lib/toast';
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
@@ -917,7 +918,7 @@
 <!-- Deactivate modal -->
 {#if showDeactivateModal}
   <div class="modal-backdrop" on:click={() => showDeactivateModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showDeactivateModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.deactivateAccountAria')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showDeactivateModal = false }} aria-modal="true" aria-label={$t('pages.settings.deactivateAccountAria')} tabindex="-1">
       <div class="modal-header">
         <h3><AlertTriangle size={18} /> {$t('pages.settings.deactivateAccountTitle')}</h3>
       </div>
@@ -942,7 +943,7 @@
 <!-- Purge modal -->
 {#if showPurgeModal}
   <div class="modal-backdrop" on:click={() => showPurgeModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showPurgeModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.deleteAccountAria')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showPurgeModal = false }} aria-modal="true" aria-label={$t('pages.settings.deleteAccountAria')} tabindex="-1">
       <div class="modal-header">
         <h3><AlertTriangle size={18} /> {$t('pages.settings.deleteAccountTitle')}</h3>
       </div>
@@ -966,7 +967,7 @@
 <!-- Change-email modal -->
 {#if showEmailModal}
   <div class="modal-backdrop" on:click={() => showEmailModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showEmailModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.changeEmailTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showEmailModal = false }} aria-modal="true" aria-label={$t('pages.settings.changeEmailTitle')} tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title-plain"><Pencil size={18} /> {$t('pages.settings.changeEmailTitle')}</h3>
       </div>
@@ -996,7 +997,7 @@
 <!-- 2FA setup modal: secret + QR + first code -->
 {#if totpModal === 'setup'}
   <div class="modal-backdrop" on:click={() => totpModal = null} role="presentation" on:keydown={(e) => e.key === 'Escape' && (totpModal = null)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.twoFactorSetupTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => totpModal = null }} aria-modal="true" aria-label={$t('pages.settings.twoFactorSetupTitle')} tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title-plain"><ShieldCheck size={18} /> {$t('pages.settings.twoFactorSetupTitle')}</h3>
       </div>
@@ -1028,7 +1029,7 @@
 <!-- 2FA recovery-codes modal (shown exactly once) -->
 {#if totpModal === 'codes'}
   <div class="modal-backdrop" role="presentation">
-    <div class="modal-box" role="dialog" aria-modal="true" aria-label={$t('pages.settings.recoveryCodesTitle')} tabindex="-1">
+    <div class="modal-box" role="dialog" use:dialogFocus={{}} aria-modal="true" aria-label={$t('pages.settings.recoveryCodesTitle')} tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title-plain"><Key size={18} /> {$t('pages.settings.recoveryCodesTitle')}</h3>
       </div>
@@ -1051,7 +1052,7 @@
 <!-- Passkey add modal: name, then the browser's creation ceremony -->
 {#if passkeyModal === 'add'}
   <div class="modal-backdrop" on:click={() => passkeyModal = null} role="presentation" on:keydown={(e) => e.key === 'Escape' && (passkeyModal = null)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.passkeyAddTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => passkeyModal = null }} aria-modal="true" aria-label={$t('pages.settings.passkeyAddTitle')} tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title-plain"><KeyRound size={18} /> {$t('pages.settings.passkeyAddTitle')}</h3>
       </div>
@@ -1076,7 +1077,7 @@
 <!-- Passkey remove modal: password confirm -->
 {#if passkeyModal === 'remove'}
   <div class="modal-backdrop" on:click={() => passkeyModal = null} role="presentation" on:keydown={(e) => e.key === 'Escape' && (passkeyModal = null)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.passkeyRemoveTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => passkeyModal = null }} aria-modal="true" aria-label={$t('pages.settings.passkeyRemoveTitle')} tabindex="-1">
       <div class="modal-header">
         <h3><AlertTriangle size={18} /> {$t('pages.settings.passkeyRemoveTitle')}</h3>
       </div>
@@ -1103,7 +1104,7 @@
 <!-- 2FA disable modal -->
 {#if totpModal === 'disable'}
   <div class="modal-backdrop" on:click={() => totpModal = null} role="presentation" on:keydown={(e) => e.key === 'Escape' && (totpModal = null)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.settings.twoFactorDisableTitle')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => totpModal = null }} aria-modal="true" aria-label={$t('pages.settings.twoFactorDisableTitle')} tabindex="-1">
       <div class="modal-header">
         <h3><AlertTriangle size={18} /> {$t('pages.settings.twoFactorDisableTitle')}</h3>
       </div>

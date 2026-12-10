@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { onMount } from 'svelte';
   import { browseGraphs, deleteGraph, exportGraph, uploadToGraph, getDataset, getOrganisation, listDatasetGraphs, listDatasets, createDataset, addDatasetGraph, listOrganisations, listDatasetVersions, getDatasetVersion, updateGraphRole } from '../lib/api.js';
   import { navigate, Link } from '../lib/router/index.js';
@@ -715,6 +716,7 @@
       on:click|stopPropagation
       on:keydown|stopPropagation
       role="dialog"
+      use:dialogFocus={{ onClose: () => { if (!cdLoading) showCreateDatasetModal = false; } }}
       aria-modal="true"
       aria-label={$t('pages.graphList.createDatasetFromGraphs')}
       tabindex="-1"
@@ -790,6 +792,7 @@
       on:click|stopPropagation
       on:keydown|stopPropagation
       role="dialog"
+      use:dialogFocus={{ onClose: () => { if (!creating) showCreateForm = false; } }}
       aria-modal="true"
       aria-label={$t('pages.graphList.createNamedGraph')}
       tabindex="-1"

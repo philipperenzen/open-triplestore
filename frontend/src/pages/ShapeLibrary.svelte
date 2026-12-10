@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { askConfirm } from '../lib/confirm';
   import { onMount } from 'svelte';
   import { autofocus } from '../lib/actions/autofocus.js';
@@ -339,7 +340,7 @@
 
   {#if creating}
     <div class="modal-backdrop" on:click={() => (creating = false)} role="presentation">
-      <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" tabindex="-1">
+      <div class="modal" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => (creating = false) }} aria-modal="true" tabindex="-1">
         <header class="modal-head">
           <h3>{$t('pages.shapeLibrary.newShapeGraph')}</h3>
           <button class="icon-btn" on:click={() => (creating = false)}><X size={14} /></button>

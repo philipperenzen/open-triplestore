@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { withBase, absoluteUrl } from '../lib/basePath';
   import { onMount, onDestroy } from 'svelte';
   import {
@@ -2218,7 +2219,7 @@
 <!-- Add Service modal -->
 {#if showAddServiceModal}
   <div class="modal-backdrop" on:click={() => showAddServiceModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showAddServiceModal = false)}>
-    <div class="modal-box modal-lg" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$i18nT('pages.datasetDetail.addSparqlServiceAria')} tabindex="-1">
+    <div class="modal-box modal-lg" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showAddServiceModal = false }} aria-modal="true" aria-label={$i18nT('pages.datasetDetail.addSparqlServiceAria')} tabindex="-1">
       <div class="modal-header">
         <h3><Database size={16} /> {$i18nT('pages.datasetDetail.newSparqlService')}</h3>
         <button class="btn btn-xs btn-ghost" on:click={() => showAddServiceModal = false}><XIcon size={14} /></button>
@@ -2283,7 +2284,7 @@
 <!-- SHACL Validation modal -->
 {#if showValidationModal}
   <div class="modal-backdrop" on:click={() => showValidationModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showValidationModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$i18nT('pages.datasetDetail.validation')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showValidationModal = false }} aria-modal="true" aria-label={$i18nT('pages.datasetDetail.validation')} tabindex="-1">
       <div class="modal-header">
         <h3><ShieldCheck size={16} /> {$i18nT('pages.datasetDetail.validation')}</h3>
         <button class="btn btn-xs btn-ghost" on:click={() => showValidationModal = false}><XIcon size={14} /></button>
@@ -2357,7 +2358,7 @@
 <!-- Add person to dataset access modal -->
 {#if showAddPersonModal}
   <div class="modal-backdrop" on:click={() => showAddPersonModal = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showAddPersonModal = false)}>
-    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$i18nT('pages.datasetDetail.addPersonAria')} tabindex="-1">
+    <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showAddPersonModal = false }} aria-modal="true" aria-label={$i18nT('pages.datasetDetail.addPersonAria')} tabindex="-1">
       <div class="modal-header">
         <h3><UserPlus size={16} /> {$i18nT('pages.datasetDetail.addPersonTitle')}</h3>
         <button class="btn btn-xs btn-ghost" on:click={() => showAddPersonModal = false}><XIcon size={14} /></button>

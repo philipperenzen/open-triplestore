@@ -1,4 +1,5 @@
 <script>
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { withBase, stripBase, absoluteUrl } from '../lib/basePath';
   import { askConfirm } from '../lib/confirm';
   import { onMount } from 'svelte';
@@ -1099,7 +1100,7 @@
 <!-- Create / edit modal -->
 {#if showForm && (editingSlug ? true : canWrite)}
   <div class="modal-backdrop" on:click|self={cancelForm} role="presentation">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal" role="dialog" use:dialogFocus={{ onClose: cancelForm }} aria-modal="true">
       <header class="modal-head">
         <h3>{editingSlug ? $i18nT('pages.apiServices.editService') : $i18nT('pages.apiServices.newService')}</h3>
         <button class="icon-x" on:click={cancelForm} title={$i18nT('system.close')}><X size={18} /></button>

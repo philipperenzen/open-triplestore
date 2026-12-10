@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from '../lib/actions/dialogFocus.ts';
   import { tHtml } from '../lib/i18n/html';
   import { onMount } from 'svelte';
   import { listDatasets, createDataset, deleteDataset, listOrganisations, adminListUsers } from '../lib/api.js';
@@ -372,7 +373,7 @@
 <!-- Create dataset modal -->
 {#if showCreate}
   <div class="ds-modal-backdrop" on:click={() => showCreate = false} role="presentation" on:keydown={(e) => e.key === 'Escape' && (showCreate = false)}>
-    <div class="ds-modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" aria-modal="true" aria-label={$t('pages.datasets.createDataset')} tabindex="-1">
+    <div class="ds-modal-box" on:click|stopPropagation on:keydown|stopPropagation role="dialog" use:dialogFocus={{ onClose: () => showCreate = false }} aria-modal="true" aria-label={$t('pages.datasets.createDataset')} tabindex="-1">
       <div class="ds-modal-header">
         <div class="ds-modal-icon"><Database size={20} /></div>
         <div>
