@@ -1322,9 +1322,10 @@ fn materialise(
 /// POST /api/ldes/sync
 pub async fn sync_handler(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Json(body): Json<SyncBody>,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
+    let user = crate::auth::handlers::require_user(user)?;
     let e500 = |e: anyhow::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     let ds = state
         .auth_db

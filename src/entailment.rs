@@ -1107,10 +1107,11 @@ pub struct EntailmentBody {
 /// `materialize` mode the regime runs immediately.
 pub async fn put_entailment(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path(dataset_id): Path<String>,
     Json(body): Json<EntailmentBody>,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     let ds = visible(&state, Some(&user.user_id), &dataset_id)?;
     if !state
         .auth_db
