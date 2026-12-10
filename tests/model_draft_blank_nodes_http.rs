@@ -627,7 +627,11 @@ async fn only_a_writer_of_the_model_edits_a_draft() {
     let other = mint_token("u_bob", "bob", "user");
     let request = json!({ "nodes": { "isbn": book_property("isbn") }, "remove_nodes": ["isbn"] });
 
-    for caller in [Some(other.as_str()), None] {
+    // Signed in but not a writer of the model: forbidden. Anonymous: unauthenticated.
+    for (caller, expected) in [
+        (Some(other.as_str()), StatusCode::FORBIDDEN),
+        (None, StatusCode::UNAUTHORIZED),
+    ] {
         let (status, _, body) = send(
             &state,
             Method::PATCH,
@@ -637,7 +641,7 @@ async fn only_a_writer_of_the_model_edits_a_draft() {
             Some(request.clone()),
         )
         .await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(status, expected, "{body}");
     }
 
     let (status, _, body) = send(

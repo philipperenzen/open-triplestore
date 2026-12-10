@@ -304,6 +304,18 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **The model registry answers 403, not 401, to a signed-in caller who may
+  not do what they asked.** Fourteen refusals in the registry's write routes
+  answered `401 Unauthorized` although the caller was authenticated: creating
+  an entry without the right to create models, for an owner the caller cannot
+  act as, or a public one without publisher rights; deleting an entry without
+  being a super-admin; and every "write access to this data model required"
+  (entry update, version notes, upload, `PATCH` of version data, draft,
+  branch, merge, rebase, stage and the sub-graph stage). Clients treat `401`
+  as an expired session, renew it and resend, and a service client may drop
+  its key. These are now `403 Forbidden` with the same messages. A client
+  that matched `401` for these refusals now sees `403`; a missing or invalid
+  token is still `401`.
 - **A requirement profile is read with its base in datasource dry-runs,
   datasource runs and repair too.** These three validated one shapes graph at
   a time, so a requirement profile used there was checked without its base,
