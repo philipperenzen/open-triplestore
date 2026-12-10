@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { askConfirm } from '../lib/confirm';
   import { onMount } from 'svelte';
   import { autofocus } from '../lib/actions/autofocus.js';

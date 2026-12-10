@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { absoluteUrl } from '../lib/basePath';
   import { onMount } from 'svelte';
   import {

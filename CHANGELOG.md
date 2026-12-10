@@ -230,6 +230,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `docs/api-reference.md#editing-a-model-draft`.
 
 ### Changed
+- **Svelte components are type-checked in CI.** `npm run typecheck` ran `tsc`
+  alone, and `tsc` reads the `.ts` and `.js` files and none of the `.svelte`
+  files, so no compiler ever read a component. The script now runs
+  `svelte-check` as well, in the CI step that already runs it. Twenty-three
+  components written in plain JavaScript held 121 type errors between them:
+  each of those starts its script with `// @ts-nocheck` and stays unchecked
+  until that line is removed. `CONTRIBUTING.md` says how to bring one under
+  the check.
 - **Write gates read a requirement profile with its base, so a profile can
   now refuse a write.** A profile validated by itself selects no node:
   bound to a dataset (which is what happens to a graph with role `shapes`) or

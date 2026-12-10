@@ -7,6 +7,7 @@
 </script>
 
 <script>
+  // @ts-nocheck
   // First-person "walk through the building" viewer. Loads the IFC model at real
   // metre scale into a standalone three.js scene and lets you walk through it:
   // mouse-look (pointer lock) + WASD/arrows to move, Space/Q-E for up/down, Shift

@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { stripBase } from './lib/basePath';
   import { Router, Route, Link, Fallback, navigate } from './lib/router/index.js';
   import { onMount, tick } from 'svelte';

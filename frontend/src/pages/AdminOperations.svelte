@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { onDestroy } from 'svelte';
   import { t, locale } from 'svelte-i18n';
   import { isAdmin, authInitialized } from '../lib/stores.js';

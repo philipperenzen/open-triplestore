@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   // Readable summary of SHACL validation findings in a chat answer: whether the
   // data conforms (or nothing was checked), counts per severity, the paths / shapes / focus nodes with
   // the most results, and the worst few results with their messages. Findings

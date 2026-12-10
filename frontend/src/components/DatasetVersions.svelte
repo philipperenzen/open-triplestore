@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { askConfirm } from '../lib/confirm';
   import { toastError, toastInfo, toastSuccess } from '../lib/toast';
   import { Link } from '../lib/router/index.js';

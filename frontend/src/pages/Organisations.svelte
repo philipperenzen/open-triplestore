@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { tHtml } from '../lib/i18n/html';
   import { onMount } from 'svelte';
   import { listOrganisations, createOrganisation, deleteOrganisation } from '../lib/api.js';

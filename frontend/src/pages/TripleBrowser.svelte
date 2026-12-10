@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { withBase } from '../lib/basePath';
   import { onMount, onDestroy } from 'svelte';
   import { delayedLoading } from '../lib/delayedLoading';

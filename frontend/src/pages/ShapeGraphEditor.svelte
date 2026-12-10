@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { tHtml } from '../lib/i18n/html';
   import { askConfirm } from '../lib/confirm';
   import { onMount } from 'svelte';

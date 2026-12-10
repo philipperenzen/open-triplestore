@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   // "Sources" workspace, step 1 — Connect. Register a SQL datasource, test the
   // connection, and see at a glance whether it is allowlisted, read-only, and
   // whether model assistance is allowed for it.
