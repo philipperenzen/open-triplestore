@@ -2084,7 +2084,10 @@ fn split_timezone(s: &str) -> (f64, bool, &str) {
     if let Some(rest) = s.strip_suffix('Z') {
         return (0.0, true, rest);
     }
-    if s.len() >= 6 {
+    // A suffix that starts inside a multi-byte character is not a timezone.
+    // Past the `+`/`-` and `:` checks below, the offsets 1, 3, 4 and 6 are all
+    // character boundaries, so the `tz[..]` slices cannot panic.
+    if s.len() >= 6 && s.is_char_boundary(s.len() - 6) {
         let (head, tz) = s.split_at(s.len() - 6);
         let bytes = tz.as_bytes();
         if (bytes[0] == b'+' || bytes[0] == b'-') && bytes[3] == b':' {
@@ -2194,6 +2197,85 @@ pub(crate) fn xsd_lexical_valid(lit: &Literal) -> bool {
             .is_some()
         }
         _ => true,
+    }
+}
+
+#[cfg(test)]
+mod timezone_tests {
+    use super::{parse_xsd_date, parse_xsd_date_time, split_timezone, xsd_lexical_valid};
+    use oxigraph::model::{Literal, NamedNode};
+
+    fn typed(value: &str, local: &str) -> Literal {
+        Literal::new_typed_literal(
+            value,
+            NamedNode::new(format!("{}{local}", super::XSD)).unwrap(),
+        )
+    }
+
+    #[test]
+    fn valid_timezones_are_split_off() {
+        assert_eq!(
+            split_timezone("2024-01-01T00:00:00Z"),
+            (0.0, true, "2024-01-01T00:00:00")
+        );
+        assert_eq!(
+            split_timezone("2024-01-01T00:00:00+01:30"),
+            (5400.0, true, "2024-01-01T00:00:00")
+        );
+        assert_eq!(
+            split_timezone("2024-01-01T00:00:00-05:00"),
+            (-18000.0, true, "2024-01-01T00:00:00")
+        );
+        assert_eq!(
+            split_timezone("2024-01-01T00:00:00"),
+            (0.0, false, "2024-01-01T00:00:00")
+        );
+    }
+
+    #[test]
+    fn a_non_ascii_value_whose_sixth_last_byte_splits_a_character_has_no_timezone() {
+        // `é` is two bytes, so the last 6 bytes begin in the middle of it.
+        let s = "2024-01-01T00:00:0é+01:0";
+        assert!(!s.is_char_boundary(s.len() - 6));
+        assert_eq!(split_timezone(s), (0.0, false, s));
+        // 7 bytes: the last 6 start on the continuation byte of the first `é`.
+        let s = "éééa";
+        assert_eq!(s.len(), 7);
+        assert!(!s.is_char_boundary(1));
+        assert_eq!(split_timezone(s), (0.0, false, s));
+        // Exactly 6 bytes, all of it the candidate timezone.
+        assert_eq!(split_timezone("ééé"), (0.0, false, "ééé"));
+    }
+
+    #[test]
+    fn a_non_ascii_date_time_literal_is_invalid_not_a_panic() {
+        assert!(parse_xsd_date_time("2024-01-01T00:00:0é+01:0").is_none());
+        assert!(parse_xsd_date("2024-01-0é").is_none());
+        assert!(!xsd_lexical_valid(&typed(
+            "2024-01-01T00:00:0é+01:0",
+            "dateTime"
+        )));
+        assert!(!xsd_lexical_valid(&typed("aééé", "dateTime")));
+        assert!(!xsd_lexical_valid(&typed("00:00:0é+01:0", "time")));
+        assert!(!xsd_lexical_valid(&typed("2024-01-0é", "date")));
+    }
+
+    #[test]
+    fn well_formed_values_stay_valid() {
+        assert!(xsd_lexical_valid(&typed(
+            "2024-01-01T00:00:00Z",
+            "dateTime"
+        )));
+        assert!(xsd_lexical_valid(&typed(
+            "2024-01-01T00:00:00+01:00",
+            "dateTime"
+        )));
+        assert!(xsd_lexical_valid(&typed("2024-01-01", "date")));
+        assert!(xsd_lexical_valid(&typed("12:30:00-05:00", "time")));
+        assert!(!xsd_lexical_valid(&typed(
+            "2024-01-01T25:00:00",
+            "dateTime"
+        )));
     }
 }
 
