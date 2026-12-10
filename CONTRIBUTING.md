@@ -74,16 +74,17 @@ engine in [`opengraph/`](opengraph), plus a Svelte frontend in [`frontend/`](fro
 
 ### Backend (Rust 1.94.1+)
 
-System libraries (Debian/Ubuntu names; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-for the exact list): `libgeos-dev` (GeoSPARQL), and `libxmlsec1-dev` if you build the
-optional `saml` feature.
+System libraries (Debian/Ubuntu names; the "backend" job in
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) is the source): `libgeos-dev`
+(GeoSPARQL), `libsfcgal-dev`, `cmake`, `pkg-config`, `libclang-dev`, `libssl-dev`, `lld`,
+and `libxmlsec1-dev` if you build the optional `saml` feature.
 
 CI builds one explicit feature set, not `--all-features`: that would also turn on
 `sfcgal3d`, which needs the native SFCGAL ≥ 2.0 library (see
 [`docs/build-features.md`](docs/build-features.md)). Use the same set locally:
 
 ```bash
-FEATURES=full,saml,test-utils,backup-encrypt,alerting,plugin-hello,plugin-accounts-dashboard
+FEATURES=full,saml,test-utils,backup-encrypt,alerting,plugin-hello,plugin-accounts-dashboard,plugin-postgres,plugin-mysql,plugin-mssql
 
 # Fast compile check (no binary)
 cargo check --features "$FEATURES"
@@ -93,12 +94,30 @@ cargo build
 ./target/debug/open-triplestore --bind 127.0.0.1 --port 7878 --data-dir ./data
 
 # Format, lint, test — what CI runs; clippy warnings fail the build
-cargo fmt --all
+cargo fmt --all --check
 cargo clippy --workspace --all-targets --features "$FEATURES" -- -D warnings
-cargo test --workspace --features "$FEATURES"
+cargo build --features "$FEATURES" --locked
+scripts/no-ignored-tests.sh
+cargo test --workspace --features "$FEATURES" --locked
 ```
 
 Drop `saml` from the set if you have no `libxmlsec1`.
+
+CI also runs these gates, which you can run locally:
+
+```bash
+# Minimal configuration still compiles
+cargo build --no-default-features --locked
+
+# Plugin crates on their own, at their default features
+cargo clippy -p ots-plugin-api -p ots-plugin-hello -p ots-plugin-accounts-dashboard -p ots-plugin-postgres -p ots-plugin-mysql -p ots-plugin-mssql --all-targets -- -D warnings
+cargo test -p ots-plugin-api -p ots-plugin-hello -p ots-plugin-accounts-dashboard -p ots-plugin-postgres -p ots-plugin-mysql -p ots-plugin-mssql --locked
+
+# Docs stay in step with the code
+python3 scripts/conformance_table.py --check
+python3 scripts/check_compose_env.py
+python3 scripts/check_env_drift.py
+```
 
 > The optimised release build (`cargo build --release`) uses fat LTO and is slow.
 > For day-to-day work use `cargo check` / a debug build; use
