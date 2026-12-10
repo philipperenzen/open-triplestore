@@ -304,6 +304,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **Non-ASCII text no longer panics four code paths that cut strings at a
+  byte offset.** A full-text query with non-ASCII text before `CONTAINS`
+  failed; a vocabulary whose description had a multi-byte character across
+  byte 400 made the term-index refresh panic each time it ran; an IFC import
+  failed when the header had non-ASCII text after `FILE_SCHEMA`; and SHACL
+  validation failed on a date or time literal with a multi-byte character
+  near its end. The query and the import now run, the description is cut on
+  a character boundary, and the literal is reported as invalid like any
+  other malformed one.
 - **A requirement profile is read with its base in datasource dry-runs,
   datasource runs and repair too.** These three validated one shapes graph at
   a time, so a requirement profile used there was checked without its base,
