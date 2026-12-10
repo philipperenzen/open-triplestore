@@ -630,6 +630,27 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   retention checklist.
 
 ### Security
+- **`lettre` 0.11.26 and `p521` 0.14.1 for six published advisories.** Five
+  are in `lettre`, which sends the account mail and the alert mail
+  (RUSTSEC-2026-0665 to -0669, fixed in 0.11.26). One is on a path this
+  server takes. RUSTSEC-2026-0666: turning the line endings of a text body
+  into CRLF took a time that grew with the square of the number of lines. The
+  server hands every mail body to `lettre` as text, and the notice about a
+  saved query that stopped working carries the query's name and the error it
+  gave. The other four need something this server does not build or does not
+  do: reading a message back through the file transport (-0665, not compiled
+  in), a `wasm32` build (-0667), a header name taken from input (-0668; only
+  typed headers are set) and untrusted text in an SMTP command argument
+  (-0669; none is set). RUSTSEC-2026-0662 is in the ECDSA code behind `p521`:
+  signing a prehash of 66 bytes or more with a P-521 key could repeat a nonce
+  and so reveal the key. The curve is in the build through the passkey
+  library, which only checks signatures with it, and the backup encryption
+  library, which only agrees on keys with it; the server's own code has no
+  P-521 key, so no key needs replacing. The lockfile changes for four
+  packages: `lettre` from 0.11.24 to 0.11.26 and `p521` from 0.14.0 to
+  0.14.1, with `email-encoding` 0.4.4 and `ecdsa` 0.17.1, which the new
+  versions require. One thing changes in the mail the server sends: since
+  0.11.25 `lettre` adds a `MIME-Version: 1.0` header.
 - **`serde_json` 1.0.157 for two published advisories.** `serde_json` before
   1.0.157 had two flaws around its `RawValue` type, which this build compiles
   in through `axum`. RUSTSEC-2026-0650: a crafted JSON document could get
