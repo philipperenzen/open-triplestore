@@ -628,6 +628,22 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reads the log), storage limitation, security (the dataset change feed shows
   the writer's account IRI to the audience of `OTS_ACTOR_VISIBILITY`) and the
   retention checklist.
+- **File tiles and shape rows work from the keyboard.** In the file
+  manager's grid view a folder or file tile took focus but Enter and Space
+  did nothing, and its Actions menu, opened from the keyboard, appeared at
+  the top-left corner of the screen with focus left behind and the arrow
+  keys ignored. Enter and Space on a tile now do what a single click does:
+  open the folder, or select the file (Shift and Ctrl/Cmd work as with the
+  mouse). An Actions menu opened from the keyboard opens below its button
+  and focuses its first item; Up, Down, Home and End move between items,
+  Enter and Space run one, and Escape closes it, each returning focus to the
+  button (unless the item opened a dialog), which now also shows while it has
+  keyboard focus. In the shapes
+  catalog each shape row was a clickable list item with a drawn box, out of
+  reach of Tab and with no checked state for screen readers, so only
+  "Select all" worked without a mouse; each row is now a label around a
+  native checkbox. Mouse use and the menu's position for mouse and
+  right-click use are unchanged.
 
 ### Security
 - **`serde_json` 1.0.157 for two published advisories.** `serde_json` before

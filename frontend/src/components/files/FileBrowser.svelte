@@ -77,6 +77,7 @@
   let dropFolderTarget = null;
   let ctx = { visible: false, x: 0, y: 0 };
   let ctxTarget = null; // { type: 'file', asset } | { type: 'folder', row }
+  let ctxAnchor = null; // the Actions button, when the menu was opened from the keyboard
 
   // ── Modals ────────────────────────────────────────────────────────────────
   let newFolderOpen = false;
@@ -235,6 +236,15 @@
     previewAsset = asset;
   }
 
+  // Grid tiles are role="button": Enter and Space do what a single click does,
+  // once per key press. Keys pressed on the tile's own Actions button are left
+  // to that button.
+  function tileKeydown(e, activate) {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    if (!e.repeat) activate(e);
+  }
+
   function toggleSelectAll() {
     selected = selected.size === fileRows.length
       ? new Set()
@@ -262,6 +272,9 @@
       selected = new Set([target.asset.id]);
       anchorId = target.asset.id;
     }
+    // A button pressed with Enter or Space fires a click with detail 0 and no
+    // pointer position: the menu then opens at the button and takes focus.
+    ctxAnchor = e.type === 'click' && e.detail === 0 ? e.currentTarget : null;
     ctx = { visible: true, x: e.clientX, y: e.clientY };
   }
 
@@ -844,13 +857,13 @@
       {:else if view === 'grid'}
         <div class="fb-grid">
           {#each folderRows as row (row.path)}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
               class="fb-tile fb-tile-folder"
               class:fb-drop-hint={dropFolderTarget === row.path}
               role="button"
               tabindex="0"
               on:click={() => setPath(row.path)}
+              on:keydown={(e) => tileKeydown(e, () => setPath(row.path))}
               on:contextmenu={(e) => openCtx(e, { type: 'folder', row })}
               on:dragover={(e) => folderDragOver(e, row.path)}
               on:drop={(e) => folderDrop(e, row.path)}
@@ -869,7 +882,6 @@
             </div>
           {/each}
           {#each fileRows as asset (asset.id)}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
               class="fb-tile"
               class:selected={selected.has(asset.id)}
@@ -877,6 +889,7 @@
               tabindex="0"
               draggable={canWrite && mode === 'manage'}
               on:click={(e) => clickFile(e, asset)}
+              on:keydown={(e) => tileKeydown(e, (ev) => clickFile(ev, asset))}
               on:dblclick={() => dblClickFile(asset)}
               on:contextmenu={(e) => openCtx(e, { type: 'file', asset })}
               on:dragstart={(e) => dragStartFile(e, asset)}
@@ -1095,7 +1108,7 @@
   {/if}
 </div>
 
-<ContextMenu bind:visible={ctx.visible} x={ctx.x} y={ctx.y} items={ctxItems} on:action={onCtxAction} />
+<ContextMenu bind:visible={ctx.visible} x={ctx.x} y={ctx.y} items={ctxItems} anchor={ctxAnchor} on:action={onCtxAction} />
 
 <!-- ── New-folder modal ──────────────────────────────────────────────────── -->
 {#if newFolderOpen}
@@ -1459,7 +1472,7 @@
     background: transparent; color: var(--ink-400, #94a3b8);
     opacity: 0; transition: opacity 0.12s, background 0.12s;
   }
-  .fb-tile:hover .fb-tile-menu { opacity: 1; }
+  .fb-tile:hover .fb-tile-menu, .fb-tile-menu:focus-visible { opacity: 1; }
   .fb-tile-menu:hover { background: var(--bg-soft, #eef2f6); color: var(--ink-700, #334155); }
 
   /* ── List view ── */

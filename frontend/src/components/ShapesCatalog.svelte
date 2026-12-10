@@ -307,12 +307,14 @@
               </div>
               <ul class="shape-list">
                 {#each vis.slice(0, shapeLimit[g.graph] || SHAPE_PAGE) as s (s.shape)}
-                  <li class="shape-row" class:sel={selected.has(key(g.graph, s.shape))} on:click={() => toggle(g.graph, s.shape)} role="presentation">
-                    <span class="box" class:on={selected.has(key(g.graph, s.shape))}>{#if selected.has(key(g.graph, s.shape))}<Check size={11} />{/if}</span>
-                    <span class="kind kind-{s.kind}">{s.kind === 'property' ? 'P' : 'N'}</span>
-                    <span class="shape-name" title={s.shape}>{s.label || shortenIRI(s.shape)}</span>
-                    {#each (s.target_classes || []).slice(0, 3) as tc}<span class="chip chip-target" title={tc}><Database size={9} /> {shortenIRI(tc)}</span>{/each}
-                    {#if s.path}<span class="chip chip-path" title={s.path}>{shortenIRI(s.path)}</span>{/if}
+                  <li>
+                    <label class="shape-row" class:sel={selected.has(key(g.graph, s.shape))}>
+                      <input type="checkbox" class="row-check" checked={selected.has(key(g.graph, s.shape))} on:change={() => toggle(g.graph, s.shape)} />
+                      <span class="kind kind-{s.kind}">{s.kind === 'property' ? 'P' : 'N'}</span>
+                      <span class="shape-name" title={s.shape}>{s.label || shortenIRI(s.shape)}</span>
+                      {#each (s.target_classes || []).slice(0, 3) as tc}<span class="chip chip-target" title={tc}><Database size={9} /> {shortenIRI(tc)}</span>{/each}
+                      {#if s.path}<span class="chip chip-path" title={s.path}>{shortenIRI(s.path)}</span>{/if}
+                    </label>
                   </li>
                 {/each}
               </ul>
@@ -370,8 +372,7 @@
   .shape-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.7rem; border-top: 1px solid #f1f5f9; cursor: pointer; }
   .shape-row:hover { background: #f8fafc; }
   .shape-row.sel { background: #ecfeff; }
-  .box { width: 16px; height: 16px; border: 1.5px solid #cbd5e1; border-radius: 4px; display: grid; place-items: center; color: #fff; flex-shrink: 0; }
-  .box.on { background: #0e9bb0; border-color: #0e9bb0; }
+  .row-check { width: 16px; height: 16px; margin: 0; flex-shrink: 0; cursor: pointer; accent-color: #0e9bb0; }
   .kind { width: 17px; height: 17px; border-radius: 4px; display: grid; place-items: center; font-size: 0.64rem; font-weight: 800; flex-shrink: 0; }
   .kind-node { background: #e0e7ff; color: #3730a3; }
   .kind-property { background: #dcfce7; color: #166534; }
