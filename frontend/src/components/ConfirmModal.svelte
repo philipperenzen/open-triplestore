@@ -3,14 +3,14 @@
   import { AlertTriangle, Trash2, Loader2, PenLine } from 'lucide-svelte';
   import { t } from 'svelte-i18n';
 
-  /** Modal heading */
-  export let title = 'Are you sure?';
+  /** Modal heading (default: the translated "Are you sure?") */
+  export let title = null;
   /** Body text */
   export let message = '';
-  /** Label on the confirm button */
-  export let confirmLabel = 'Delete';
-  /** Label on the cancel button */
-  export let cancelLabel = 'Cancel';
+  /** Label on the confirm button (default: the translated "Delete") */
+  export let confirmLabel = null;
+  /** Label on the cancel button (default: the translated "Cancel") */
+  export let cancelLabel = null;
   /**
    * Visual style for the confirm button.
    * 'danger'  → red (default, for destructive deletes)
@@ -25,6 +25,10 @@
    * the confirm button is enabled (e.g. the resource name for destructive deletes).
    */
   export let requirePhrase = null;
+
+  $: titleText = title ?? $t('system.areYouSure');
+  $: confirmText = confirmLabel ?? $t('system.delete');
+  $: cancelText = cancelLabel ?? $t('system.cancel');
 
   let typedPhrase = '';
   $: confirmDisabled = loading || (requirePhrase !== null && typedPhrase !== requirePhrase);
@@ -80,7 +84,7 @@
       {/if}
     </div>
 
-    <h3 id="confirm-title" class="confirm-title">{title}</h3>
+    <h3 id="confirm-title" class="confirm-title">{titleText}</h3>
 
     {#if message}
       <p class="confirm-message">{message}</p>
@@ -114,10 +118,10 @@
         {#if loading}
           <Loader2 size={14} class="animate-spin" />
         {/if}
-        {confirmLabel}
+        {confirmText}
       </button>
       <button class="confirm-btn confirm-btn-ghost modal-cancel" on:click={cancel} disabled={loading}>
-        {cancelLabel}
+        {cancelText}
       </button>
     </div>
   </div>
