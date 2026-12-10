@@ -3887,6 +3887,8 @@
       "mapModels": "3D models",
       "fileTitle": "File",
       "fileOpen": "Open",
+      "fileLoadPreview": "Load preview",
+      "fileExternalHint": "This file is hosted on {host}. It loads only when you click.",
       "filePreviewUnavailable": "No inline preview for this file type.",
       "fileBlockedUrl": "Link blocked (unsupported URL scheme)",
       "graphFailed": "Could not load the graph view",

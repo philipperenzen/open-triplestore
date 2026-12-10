@@ -36,7 +36,7 @@
   function mdHtml(src) {
     // API chips first: an endpoint is also an IRI-shaped string, and it should
     // stay a runnable call rather than become a resource link.
-    return decorateIriLinks(decorateApiLinks(renderMarkdown(src, { breaks: true }).html));
+    return decorateIriLinks(decorateApiLinks(renderMarkdown(src, { breaks: true, externalMedia: 'link' }).html));
   }
 
   function apiLinkFrom(e) {
