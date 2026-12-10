@@ -5,7 +5,8 @@
   // allowlist — a blocked spec arrives with url:'' + blocked:true and renders
   // an inert card. The component re-gates anyway (defence in depth), so no
   // model-controlled string reaches href/src unchecked. SVG previews go
-  // through <img> only, which cannot execute embedded scripts.
+  // through <img> only, which cannot execute embedded scripts. Media hosted on
+  // another origin is not fetched until the user clicks the card's load control.
   import { t } from 'svelte-i18n';
   import {
     File, FileText, FileImage, FileAudio, FileVideo, FileArchive,
@@ -51,6 +52,14 @@
     }
   }
   $: sameOrigin = isSameOrigin(url);
+  $: host = (() => {
+    try { return url ? new URL(url, window.location.href).host : ''; } catch { return ''; }
+  })();
+
+  // External media loads only after a click; same-origin previews at once.
+  let loadExternal = false;
+  $: if (url) loadExternal = false;
+  $: gated = !!preview && !sameOrigin && !loadExternal;
 
   $: Icon = file?.blocked
     ? Ban
@@ -98,7 +107,14 @@
     {/if}
   </div>
   {#if url}
-    {#if preview === 'image' && imgSrc && !imgFailed}
+    {#if gated}
+      <div class="gate">
+        <p class="note">{$t('components.chat.fileExternalHint', { values: { host } })}</p>
+        <button type="button" class="action" on:click={() => (loadExternal = true)}>
+          {$t('components.chat.fileLoadPreview')}
+        </button>
+      </div>
+    {:else if preview === 'image' && imgSrc && !imgFailed}
       <img class="preview-img" src={imgSrc} alt={name} loading="lazy" on:error={() => (imgFailed = true)} />
     {:else if preview === 'audio'}
       <audio class="preview-media" controls preload="none" src={url}></audio>
@@ -142,6 +158,10 @@
     transition: background 0.12s, border-color 0.12s, color 0.12s;
   }
   .action:hover { background: var(--bg-soft, #f1f5f9); color: var(--ink-800); }
+  .gate { margin-top: 0.35rem; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+  .gate .note { margin: 0; }
+  button.action { background: transparent; cursor: pointer; font-family: inherit; }
+  button.action:focus-visible { outline: 2px solid var(--brand-400, #60a5fa); outline-offset: 2px; }
   .preview-img {
     display: block; margin-top: 0.5rem; max-width: 100%; max-height: 240px;
     border-radius: 8px; border: 1px solid var(--line-soft);

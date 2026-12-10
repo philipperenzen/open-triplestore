@@ -3887,6 +3887,8 @@
       "mapModels": "3D-modellen",
       "fileTitle": "Bestand",
       "fileOpen": "Openen",
+      "fileLoadPreview": "Voorbeeld laden",
+      "fileExternalHint": "Dit bestand staat op {host}. Het wordt pas geladen als u klikt.",
       "filePreviewUnavailable": "Geen voorbeeldweergave voor dit bestandstype.",
       "fileBlockedUrl": "Link geblokkeerd (niet-ondersteund URL-schema)",
       "graphFailed": "De grafiekweergave kon niet worden geladen",
