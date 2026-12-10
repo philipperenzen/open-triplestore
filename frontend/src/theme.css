@@ -69,6 +69,12 @@
      kept subtle so the animated banner reads through without smearing. */
   --glass-blur: 3px;
   --glass-blur-strong: 8px;
+
+  /* Focus-ring colours for surfaces whose colour does NOT follow the theme
+     (see the --focus-ring rules next to :focus-visible). Not redefined in dark
+     mode on purpose: a dark sidebar is dark in both themes. */
+  --focus-ring-on-dark: #b6e8e4;
+  --focus-ring-on-light: #1f5f6d;
 }
 
 html, body, #app { min-height: 100%; }
@@ -356,9 +362,31 @@ kbd {
    `!important` because some 75 component styles say `outline: none` on focus;
    a keyboard user has to see where they are on every one of them. */
 :focus-visible {
-  outline: 2px solid var(--brand-700) !important;
+  outline: 2px solid var(--focus-ring, var(--brand-700)) !important;
   outline-offset: 2px !important;
 }
+
+/* Surfaces that are dark in both themes (hard-coded in their components) take
+   the light ring: #b6e8e4 is 3.1:1 or better on all of them, including the
+   light end of the teal hero and cover gradients, where #7ED6D0 is 2.5:1. */
+.sidebar-shell,
+.mobile-topbar,
+.lang-menu,
+.health-popover,
+.hero-card,
+.ds-cover,
+.org-cover,
+.bulk-bar,
+.sparql-preview,
+.toast-container,
+.wt-head,
+.wt-info,
+.wt-hints { --focus-ring: var(--focus-ring-on-dark); }
+
+/* The walkthrough's 3D scene is daylight-bright in both themes (#dce6f0 while
+   it loads), so controls placed on it keep the dark ring in dark mode too. Its
+   dark overlays above still switch to the light ring. */
+.walk { --focus-ring: var(--focus-ring-on-light); }
 
 @media (max-width: 720px) {
   .card { padding: 1rem; border-radius: var(--radius-md); }
