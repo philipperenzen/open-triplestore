@@ -416,7 +416,8 @@ struct PushdownCall {
 /// to an inner group, and there is no cheap way to tell which from a scan.
 fn find_pushdown_candidate(sparql: &str, where_brace: usize) -> Option<PushdownCall> {
     let body = &sparql[where_brace + 1..];
-    let upper = body.to_uppercase();
+    // ASCII-only so byte offsets in `upper` are the same as in `body`.
+    let upper = body.to_ascii_uppercase();
     let bytes = body.as_bytes();
 
     let mut i = 0usize;
@@ -459,9 +460,12 @@ fn find_pushdown_candidate(sparql: &str, where_brace: usize) -> Option<PushdownC
 /// Parse `CONTAINS(<arg>, "needle")` / `STRSTARTS(<arg>, "needle")` starting at
 /// `at`, where `<arg>` is `?var`, `LCASE(?var)` or `UCASE(?var)`.
 fn parse_substring_call(body: &str, upper: &str, at: usize) -> Option<PushdownCall> {
-    let (name, anchor) = if upper[at..].starts_with("CONTAINS") {
+    // `at` is a byte position and may sit inside a multi-byte character, so
+    // compare bytes instead of slicing. A keyword match is ASCII, which makes
+    // `at + name.len()` a character boundary again.
+    let (name, anchor) = if upper.as_bytes()[at..].starts_with(b"CONTAINS") {
         ("CONTAINS", MatchAnchor::Anywhere)
-    } else if upper[at..].starts_with("STRSTARTS") {
+    } else if upper.as_bytes()[at..].starts_with(b"STRSTARTS") {
         ("STRSTARTS", MatchAnchor::Prefix)
     } else {
         return None;
@@ -482,7 +486,7 @@ fn parse_substring_call(body: &str, upper: &str, at: usize) -> Option<PushdownCa
 
     // First argument: `?var`, or a case-folding wrapper around one.
     let first = first.trim();
-    let upper_first = first.to_uppercase();
+    let upper_first = first.to_ascii_uppercase();
     let (var_expr, case) = if let Some(inner) = upper_first
         .strip_prefix("LCASE(")
         .or_else(|| upper_first.strip_prefix("UCASE("))
@@ -648,7 +652,9 @@ fn ends_with_var(line: &str, target: &str) -> bool {
 
 /// Find the position of the opening `{` after `WHERE`.
 fn find_where_brace(sparql: &str) -> Option<usize> {
-    let upper = sparql.to_uppercase();
+    // ASCII-only: `to_uppercase` changes byte lengths (`ß` -> `SS`), and the
+    // position found here indexes `sparql`.
+    let upper = sparql.to_ascii_uppercase();
     let where_pos = upper.find("WHERE")?;
     let after = &sparql[where_pos..];
     let brace_offset = after.find('{')?;
@@ -872,6 +878,63 @@ mod tests {
         assert!(out.contains("<http://ex.org/a>"), "got:\n{out}");
         assert!(!out.contains("<http://ex.org/b>"), "got:\n{out}");
         parse(&out);
+    }
+
+    #[test]
+    fn non_ascii_variable_before_contains_does_not_panic() {
+        let (_d, idx) = indexed(&[("http://ex.org/a", LABEL, "urn:g", "Drawbridge")]);
+        let q = "SELECT * WHERE { ?s <http://example.org/p> ?naïve . \
+                 FILTER(CONTAINS(?naïve, \"x\")) }";
+        // The variable is not a plain ASCII name, so there is no push-down;
+        // the query must come back untouched rather than fail.
+        assert_eq!(pushdown(q, &idx), q);
+    }
+
+    #[test]
+    fn length_changing_uppercase_before_contains_does_not_panic() {
+        // `ı` uppercases to the one-byte `I` and `ß` to `SS`, so byte offsets in
+        // an uppercased copy no longer match the original.
+        let (_d, idx) = indexed(&[("http://ex.org/a", LABEL, "urn:g", "Drawbridge")]);
+        let q = "SELECT * WHERE { ?s <http://example.org/p> ?ıııı . ?s <http://example.org/q> ?straße . \
+                 FILTER(CONTAINS(?straße, \"x\")) }";
+        assert_eq!(pushdown(q, &idx), q);
+        let q = "SELECT * WHERE { ?s <http://example.org/p> ?ıııııııı . \
+                 FILTER(STRSTARTS(?ıııııııı, \"x\")) }";
+        assert_eq!(pushdown(q, &idx), q);
+    }
+
+    #[test]
+    fn non_ascii_literal_before_contains_does_not_panic() {
+        let (_d, idx) = indexed(&[("http://ex.org/a", LABEL, "urn:g", "Drawbridge")]);
+        let q = "SELECT * WHERE { ?s <http://example.org/p> \"café ß ı\" . \
+                 ?s <http://example.org/q> ?l . FILTER(CONTAINS(?l, \"x\")) }";
+        // Whatever the outcome, it must not panic and must stay valid SPARQL.
+        parse(&pushdown(q, &idx));
+    }
+
+    #[test]
+    fn pushdown_after_non_ascii_text_is_still_found() {
+        let (_d, idx) = indexed(&[
+            ("http://ex.org/a", LABEL, "urn:g", "Drawbridge"),
+            ("http://ex.org/b", LABEL, "urn:g", "Tunnel"),
+        ]);
+        let q = "SELECT ?s WHERE {\n  ?s a <http://ex.org/Thíng> .\n  \
+                 ?s <http://www.w3.org/2000/01/rdf-schema#label> ?l .\n  \
+                 # straße, ı, naïve\n  \
+                 FILTER(CONTAINS(?l, \"bridge\"))\n}";
+        let out = pushdown(q, &idx);
+        assert!(out.contains("VALUES (?s)"), "expected a push-down:\n{out}");
+        assert!(out.contains("<http://ex.org/a>"), "got:\n{out}");
+        assert!(!out.contains("<http://ex.org/b>"), "got:\n{out}");
+        parse(&out);
+    }
+
+    #[test]
+    fn where_keyword_after_non_ascii_prefix_is_located_in_the_original() {
+        // `ß` uppercases to two bytes, shifting every later offset.
+        let q = "SELECT ?straßßßßßß WHERE{?s ?p ?o}";
+        let pos = find_where_brace(q).unwrap();
+        assert_eq!(&q[pos..], "{?s ?p ?o}");
     }
 
     #[test]
