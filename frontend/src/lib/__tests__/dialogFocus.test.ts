@@ -178,3 +178,20 @@ describe('dialogFocus: media and embedded content are focusable', () => {
     });
   }
 });
+
+describe('dialogFocus: opener is found when a child focuses itself first', () => {
+  it('restores focus to the opener although an inner input took focus before the action ran', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    // Svelte runs a child's actions before the parent's: the input is focused first.
+    const el = document.createElement('div');
+    el.innerHTML = '<input id="i"><button>ok</button>';
+    document.body.appendChild(el);
+    (el.querySelector('#i') as HTMLElement).focus();
+    const handle = (dialogFocus(el, undefined) ?? {}) as Handle;
+    await tick();
+    handle.destroy?.();
+    expect(document.activeElement).toBe(opener);
+  });
+});

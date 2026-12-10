@@ -42,6 +42,28 @@ const FOCUSABLE = [
 /** Open dialogs, oldest first. */
 const stack: HTMLElement[] = [];
 
+// Recent focus targets, newest last. Svelte runs a child's actions before its
+// parent's, so an input that focuses itself on mount has focus by the time this
+// action runs; the opener is then the latest target outside the dialog.
+const recentFocus: HTMLElement[] = [];
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', (e) => {
+    if (!(e.target instanceof HTMLElement)) return;
+    recentFocus.push(e.target);
+    if (recentFocus.length > 12) recentFocus.shift();
+  });
+}
+
+function findOpener(node: HTMLElement): HTMLElement | null {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body && !node.contains(active)) return active;
+  for (let i = recentFocus.length - 1; i >= 0; i--) {
+    const el = recentFocus[i];
+    if (el.isConnected && !node.contains(el)) return el;
+  }
+  return null;
+}
+
 function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => {
     if (el.hidden || el.closest('[hidden]') || el.closest('[aria-hidden="true"]')) return false;
@@ -52,7 +74,7 @@ function focusables(root: HTMLElement): HTMLElement[] {
 
 export const dialogFocus: Action<HTMLElement, DialogFocusOptions | undefined> = (node, params) => {
   let options: DialogFocusOptions = params ?? {};
-  const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const previous = findOpener(node);
   if (!node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1');
   stack.push(node);
 
