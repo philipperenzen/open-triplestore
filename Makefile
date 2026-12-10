@@ -1,4 +1,4 @@
-.PHONY: up down restart dev watch watch-check check dev-release build release nextest logs bench bench-baseline perf-check perf-check-selftest install-hooks
+.PHONY: up down restart dev watch watch-check check dev-release build release nextest logs bench bench-baseline perf-check perf-check-selftest install-hooks fmt lint test fe-check gates
 
 PORT ?= 7878
 
@@ -59,6 +59,30 @@ watch-check:
 ## One-shot fast compile check (no binary produced)
 check:
 	cargo check --features "$(FEATURES)"
+
+# The feature set CI builds (.github/workflows/ci.yml). Not --all-features:
+# that would also turn on sfcgal3d, which needs the native SFCGAL 2.x library.
+CI_FEATURES ?= full,saml,test-utils,backup-encrypt,alerting,plugin-hello,plugin-accounts-dashboard,plugin-postgres,plugin-mysql,plugin-mssql
+
+## Check formatting, the first gate CI runs
+fmt:
+	cargo fmt --all --check
+
+## Lint with the CI feature set; warnings fail, as in CI
+lint:
+	cargo clippy --workspace --all-targets --features "$(CI_FEATURES)" -- -D warnings
+
+## Run the tests the way CI does: no #[ignore], locked dependencies
+test:
+	scripts/no-ignored-tests.sh
+	cargo test --workspace --features "$(CI_FEATURES)" --locked
+
+## Frontend gates: lint, type-check, unit tests, production build
+fe-check:
+	cd frontend && npm run lint && npm run typecheck && npm run test && npm run build
+
+## Every local gate, in CI order
+gates: fmt lint test fe-check
 
 ## Run with the fast thin-LTO release profile (optimised, ~Nx quicker to link
 ## than --release). Realistic performance without the fat-LTO wait.
