@@ -304,6 +304,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **An upload or SPARQL update after a page reload renews an expired session
+  instead of failing.** Sessions are HttpOnly cookies, and the web UI keeps its
+  tokens in memory only after a login or refresh in the current page life. After
+  a reload `bulkImport` and `sparqlUpdate` renewed the session on a 401 only
+  when such a token was held, so an expired access cookie made the upload or
+  update fail with 401 while every other call recovered. They now always try
+  one renewal from the refresh cookie, like the other calls. `sparqlUpdate`
+  sends the `auth-expired` event only when the caller held an access token, so
+  an anonymous visitor is not sent to the login page.
 - **A requirement profile is read with its base in datasource dry-runs,
   datasource runs and repair too.** These three validated one shapes graph at
   a time, so a requirement profile used there was checked without its base,
