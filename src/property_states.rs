@@ -978,10 +978,11 @@ pub struct SetStateBody {
 /// POST /api/datasets/:id/properties/state
 pub async fn set_state(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path(dataset_id): Path<String>,
     Json(body): Json<SetStateBody>,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     let ds = writable_dataset(&state, &user, &dataset_id)?;
     iri(&body.entity, "entity")?;
     iri(&body.property, "property")?;
@@ -1074,10 +1075,11 @@ pub struct LifecycleBody {
 /// data graph. History and as-of report the deletion; restore undoes it.
 pub async fn delete_property(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path(dataset_id): Path<String>,
     Json(body): Json<LifecycleBody>,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     let ds = writable_dataset(&state, &user, &dataset_id)?;
     iri(&body.entity, "entity")?;
     iri(&body.property, "property")?;
@@ -1171,10 +1173,11 @@ pub async fn delete_property(
 /// (`prov:wasRevisionOf` it), and the plain triple back in the data graph.
 pub async fn restore_property(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path(dataset_id): Path<String>,
     Json(body): Json<LifecycleBody>,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     let ds = writable_dataset(&state, &user, &dataset_id)?;
     iri(&body.entity, "entity")?;
     iri(&body.property, "property")?;

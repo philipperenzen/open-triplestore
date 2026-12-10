@@ -304,6 +304,21 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **Eleven write endpoints answer `401` without a token, no longer `500`.**
+  They share their path with a public `GET`, so they sit behind the optional
+  sign-in layer, but their handlers required a signed-in user, and an
+  anonymous request failed with `500 Missing request extension`. They now
+  refuse an anonymous caller with `401` before looking at the dataset; a
+  signed-in caller is served as before. The endpoints:
+  `POST /api/ldes/sync`, `PUT /api/datasets/{id}/ldes`,
+  `PUT /api/datasets/{id}/entailment`,
+  `POST /api/datasets/{id}/properties/state`, `…/properties/delete`,
+  `…/properties/restore` and `…/properties/import`,
+  `POST /api/datasets/{id}/properties/calculations`, and `POST`, `PUT` and
+  `DELETE /api/datasets/{id}/properties/calculations/{calc}`.
+  `tests/api_reference_auth.rs` now fires every operation of the OpenAPI
+  spec at the router anonymously and fails on any `500`, and it probes the
+  rows of the API reference's auth table that carry a `{param}` too.
 - **A requirement profile is read with its base in datasource dry-runs,
   datasource runs and repair too.** These three validated one shapes graph at
   a time, so a requirement profile used there was checked without its base,

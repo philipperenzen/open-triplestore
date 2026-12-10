@@ -224,12 +224,13 @@ struct ImportedState {
 /// the plain triple in the data graph. One commit.
 pub async fn import_states(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path(dataset_id): Path<String>,
     Query(q): Query<ImportQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     let ds = writable_dataset(&state, &user, &dataset_id)?;
     let format = content_format(
         headers

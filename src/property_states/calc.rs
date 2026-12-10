@@ -1495,10 +1495,11 @@ async fn run(
 /// POST /api/datasets/:id/properties/calculations — define a calculation.
 pub async fn create_calculation(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path(dataset_id): Path<String>,
     Json(body): Json<CalcBody>,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     writable_dataset(&state, &user, &dataset_id)?;
     if let Some(g) = &body.graph {
         registered_data_graph(&state, &dataset_id, g)?;
@@ -1573,9 +1574,10 @@ pub async fn get_calculation(
 /// definition; the states it derived stay.
 pub async fn delete_calculation(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path((dataset_id, id)): Path<(String, String)>,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     writable_dataset(&state, &user, &dataset_id)?;
     let states = states_graph(&dataset_id);
     let iri = calc_iri(&id)?;
@@ -1617,9 +1619,10 @@ async fn run_handler(
 /// lacks the property.
 pub async fn post_calculation(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path((dataset_id, id)): Path<(String, String)>,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     run_handler(state, user, dataset_id, id, Mode::Post).await
 }
 
@@ -1627,9 +1630,10 @@ pub async fn post_calculation(
 /// recompute every derived state one of whose arguments was outdated.
 pub async fn put_calculation(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path((dataset_id, id)): Path<(String, String)>,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     run_handler(state, user, dataset_id, id, Mode::Put).await
 }
 

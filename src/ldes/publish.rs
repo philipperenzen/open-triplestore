@@ -94,10 +94,11 @@ pub struct StreamBody {
 /// spec violation (LDES §4.4).
 pub async fn put_stream(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthenticatedUser>,
+    user: Option<Extension<AuthenticatedUser>>,
     Path(dataset_id): Path<String>,
     Json(body): Json<StreamBody>,
 ) -> Result<impl IntoResponse, ApiErr> {
+    let user = crate::auth::handlers::require_user(user)?;
     let ds = visible_dataset(&state, Some(&user), &dataset_id)?;
     if !state
         .auth_db
