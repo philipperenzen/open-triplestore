@@ -1477,7 +1477,8 @@
       "updatedDate": "Bijgewerkt {date}",
       "everyoneIsMember": "Iedereen is al lid.",
       "confirmRemoveMemberTitle": "Lid verwijderen",
-      "confirmRemoveMemberMsg": "{name} uit deze organisatie verwijderen? Toegang tot datasets via deze organisatie vervalt direct."
+      "confirmRemoveMemberMsg": "{name} uit deze organisatie verwijderen? Toegang tot datasets via deze organisatie vervalt direct.",
+      "confirmRemoveTeamMemberMsg": "{name} uit dit team verwijderen? De toegang tot de datasets van dit team die het lidmaatschap geeft, vervalt direct."
     },
     "login": {
       "title": "Inloggen",
@@ -2072,6 +2073,8 @@
       "guestSweptDisabled": "{n} gastaccount(s) gedeactiveerd — zij zien bij het inloggen \"Guest access has been disabled by the administrator\".",
       "tabClients": "Aanmeld-apps",
       "clientsHint": "Client-apps die hun gebruikers TEGEN deze store aanmelden (OIDC-provider). Elke client heeft exacte redirect-URL's; publieke clients gebruiken PKCE, vertrouwelijke een secret. Clients kunnen ook via OTS_OAUTH_CLIENTS_JSON worden aangeleverd.",
+      "confirmDeleteClient": "De aanmeld-app {name} verwijderen? Apps die hem gebruiken kunnen niet meer aanmelden en de refresh tokens die eraan zijn uitgegeven worden verwijderd, dus hun gebruikers zijn afgemeld zodra hun huidige sessie afloopt.",
+      "confirmDeleteSamlKey": "SP-sleutel {kid} verwijderen? Versleutelt de IdP nog assertions voor het certificaat van deze sleutel, dan kan de store ze niet meer ontsleutelen en mislukken die aanmeldingen.",
       "clientsEmpty": "Nog geen aanmeld-apps geregistreerd.",
       "clientPublic": "Publieke client (PKCE)",
       "clientConfidential": "Vertrouwelijke client",

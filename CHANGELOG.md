@@ -304,6 +304,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **Deleting a sign-in app, a SAML SP key or a team member now asks first.**
+  The Security page deleted an OIDC client, and a SAML SP key, on the first
+  click, and the organisation page removed a person from a team the same way.
+  None of the three can be undone: deleting a client also deletes the refresh
+  tokens issued to it, so the apps using it can no longer sign in; a deleted
+  SP key can no longer decrypt assertions the identity provider encrypted for
+  its certificate; a removed team member loses the access to the team's
+  datasets that the membership gave. Each now opens the confirmation dialog
+  first, saying what the delete causes, and a failed delete shows its error.
 - **A requirement profile is read with its base in datasource dry-runs,
   datasource runs and repair too.** These three validated one shapes graph at
   a time, so a requirement profile used there was checked without its base,

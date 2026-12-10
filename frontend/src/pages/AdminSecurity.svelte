@@ -1,5 +1,6 @@
 <script>
   import { toastError } from '../lib/toast';
+  import { askConfirm } from '../lib/confirm';
   import { t } from 'svelte-i18n';
   import { isAdmin, authInitialized } from '../lib/stores.js';
   import { SYSTEM_ROLES, GRAPH_PERMISSIONS } from '../lib/permissions.js';
@@ -78,9 +79,15 @@
     clientBusy = false;
   }
 
-  async function removeOidcClient(id) {
+  async function removeOidcClient(c) {
+    const ok = await askConfirm({
+      title: $t('system.areYouSure'),
+      message: $t('pages.adminSecurity.confirmDeleteClient', { values: { name: c.name } }),
+      confirmLabel: $t('system.delete'),
+    });
+    if (!ok) return;
     try {
-      await adminDeleteOauthClient(id);
+      await adminDeleteOauthClient(c.client_id);
       await loadOidcClients();
     } catch (e) {
       toastError(e.message);
@@ -168,6 +175,16 @@
       providerError = e.message;
     }
     samlKeysBusy = false;
+  }
+
+  async function deleteSamlKey(kid) {
+    const ok = await askConfirm({
+      title: $t('system.areYouSure'),
+      message: $t('pages.adminSecurity.confirmDeleteSamlKey', { values: { kid } }),
+      confirmLabel: $t('system.delete'),
+    });
+    if (!ok) return;
+    await samlKeyAction(() => adminDeleteSamlKey(editingProvider.id, kid));
   }
 
   async function submitProvider() {
@@ -430,7 +447,7 @@
           <div class="form-card">
             <div class="panel-header">
               <h3>{c.name} <code>{c.client_id}</code></h3>
-              <button class="btn btn-sm btn-danger" on:click={() => removeOidcClient(c.client_id)}>
+              <button class="btn btn-sm btn-danger" on:click={() => removeOidcClient(c)}>
                 <Trash2 size={14} /> {$t('system.delete')}
               </button>
             </div>
@@ -683,7 +700,7 @@
                             <button type="button" class="btn btn-sm btn-ghost" disabled={samlKeysBusy}
                               on:click={() => samlKeyAction(() => adminActivateSamlKey(editingProvider.id, k.kid))}>{$t('pages.adminSecurity.samlKeyActivate')}</button>
                             <button type="button" class="btn btn-sm btn-ghost" disabled={samlKeysBusy}
-                              on:click={() => samlKeyAction(() => adminDeleteSamlKey(editingProvider.id, k.kid))}>{$t('pages.adminSecurity.samlKeyDelete')}</button>
+                              on:click={() => deleteSamlKey(k.kid)}>{$t('pages.adminSecurity.samlKeyDelete')}</button>
                           {/if}
                         </li>
                       {/each}
