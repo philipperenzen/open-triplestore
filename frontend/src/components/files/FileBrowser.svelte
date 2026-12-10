@@ -976,7 +976,6 @@
                 class:selected={selected.has(asset.id)}
                 role="row"
                 tabindex="0"
-                aria-selected={selected.has(asset.id)}
                 draggable={canWrite && mode === 'manage'}
                 on:click={(e) => clickFile(e, asset)}
                 on:keydown={(e) => fileKey(e, asset)}
@@ -989,6 +988,7 @@
                     <button
                       class="fb-check"
                       class:checked={selected.has(asset.id)}
+                      aria-pressed={selected.has(asset.id)}
                       on:click|stopPropagation={() => clickFile({ ctrlKey: true }, asset)}
                       title={$t('components.fileBrowser.select')}
                     >

@@ -36,7 +36,7 @@
             class:active={p.iri === selectedIri}
             data-prop-iri={p.iri}
             tabindex="0"
-            aria-selected={p.iri === selectedIri}
+            aria-current={p.iri === selectedIri ? 'true' : undefined}
             on:click={() => (selectedIri = p.iri)}
             on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedIri = p.iri; } }}
           >

@@ -26,5 +26,5 @@
 {#if $isAuthenticated}
   <ShexValidator datasetId={id} />
 {:else}
-  <p class="error" role="alert">{$t('pages.shex.signIn')}</p>
+  <p class="error">{$t('pages.shex.signIn')}</p>
 {/if}

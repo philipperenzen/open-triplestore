@@ -77,6 +77,9 @@ beforeEach(() => {
   }
 });
 
+// Shown on page load, not in response to anything: announcing them would be noise.
+const EXEMPT_FROM_ALERT = ['pages.shex.signIn', 'pages.adminSecurity.samlTransportWarning'];
+
 describe('error blocks are alerts', () => {
   it('Login: a failed sign-in is announced', async () => {
     api.login.mockRejectedValue(new Error('Invalid credentials'));
@@ -107,7 +110,11 @@ describe('error blocks are alerts', () => {
     const missing: string[] = [];
     for (const f of files) {
       readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-        if (/class="([^"]* )?error( [^"]*)?"/.test(line) && !line.includes('role="alert"')) missing.push(`${f}:${i + 1}`);
+        const exempt = EXEMPT_FROM_ALERT.some((k) => line.includes(k));
+        if (exempt) {
+          // Present on load and not caused by an action: must stay silent.
+          if (line.includes('role="alert"')) missing.push(`${f}:${i + 1} (must not be an alert)`);
+        } else if (/class="([^"]* )?error( [^"]*)?"/.test(line) && !line.includes('role="alert"')) missing.push(`${f}:${i + 1}`);
       });
     }
     expect(missing).toEqual([]);

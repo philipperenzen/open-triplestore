@@ -660,7 +660,7 @@
                 <div class="form-group full saml-sp">
                   <span class="toggle-label">{$t('pages.adminSecurity.samlSpTitle')}</span>
                   <span class="hint-sm">{$t('pages.adminSecurity.samlSpHint')}</span>
-                  {#if !samlOverview.transport_ok}<p class="error" role="alert">{$t('pages.adminSecurity.samlTransportWarning')}</p>{/if}
+                  {#if !samlOverview.transport_ok}<p class="error">{$t('pages.adminSecurity.samlTransportWarning')}</p>{/if}
                   <dl class="saml-urls">
                     <dt>{$t('pages.adminSecurity.samlSpEntity')}</dt><dd><code>{samlOverview.entity_id}</code></dd>
                     <dt>{$t('pages.adminSecurity.samlMetadataUrl')}</dt><dd><code>{samlOverview.metadata_url}</code></dd>

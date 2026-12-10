@@ -55,7 +55,7 @@
             <tr
               class:active={r.ns === selectedNs}
               tabindex="0"
-              aria-selected={r.ns === selectedNs}
+              aria-current={r.ns === selectedNs ? 'true' : undefined}
               on:click={() => (selectedNs = r.ns)}
               on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedNs = r.ns; } }}
             >

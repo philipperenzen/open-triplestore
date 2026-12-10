@@ -51,9 +51,11 @@ describe('FileBrowser keyboard', () => {
     });
     expect(folderRow.getAttribute('tabindex')).toBe('0');
     const fileRow = container.querySelector<HTMLElement>('tr.fb-row:not(.fb-row-folder)') as HTMLElement;
-    expect(fileRow.getAttribute('aria-selected')).toBe('false');
+    expect(fileRow.hasAttribute('aria-selected')).toBe(false);
+    const check = () => fileRow.querySelector('.fb-check')?.getAttribute('aria-pressed');
+    expect(check()).toBe('false');
     await fireEvent.keyDown(fileRow, { key: ' ' });
-    await waitFor(() => expect(container.querySelector('tr.fb-row.selected')?.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(check()).toBe('true'));
     await fireEvent.keyDown(folderRow, { key: 'Enter' });
     await waitFor(() => expect(container.querySelector('tr.fb-row-folder')).toBeNull());
   });
@@ -73,10 +75,10 @@ describe('ontology rows', () => {
     const rows = Array.from(container.querySelectorAll<HTMLElement>('tbody tr'));
     expect(rows).toHaveLength(2);
     expect(rows[1].getAttribute('tabindex')).toBe('0');
-    expect(rows[1].getAttribute('aria-selected')).toBe('false');
+    expect(rows[1].getAttribute('aria-current')).toBe(null);
     await fireEvent.keyDown(rows[1], { key: 'Enter' });
-    expect(rows[1].getAttribute('aria-selected')).toBe('true');
-    expect(rows[0].getAttribute('aria-selected')).toBe('false');
+    expect(rows[1].getAttribute('aria-current')).toBe('true');
+    expect(rows[0].getAttribute('aria-current')).toBe(null);
   });
 
   it('PropertyAxiomPanel: Space selects a property row', async () => {
@@ -88,7 +90,7 @@ describe('ontology rows', () => {
     const rows = Array.from(container.querySelectorAll<HTMLElement>('tbody tr'));
     expect(rows[0].getAttribute('tabindex')).toBe('0');
     await fireEvent.keyDown(rows[1], { key: ' ' });
-    await waitFor(() => expect(rows[1].getAttribute('aria-selected')).toBe('true'));
-    expect(rows[0].getAttribute('aria-selected')).toBe('false');
+    await waitFor(() => expect(rows[1].getAttribute('aria-current')).toBe('true'));
+    expect(rows[0].getAttribute('aria-current')).toBe(null);
   });
 });
