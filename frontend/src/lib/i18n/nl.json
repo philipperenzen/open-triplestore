@@ -2816,7 +2816,11 @@
       "groupYours": "Uw shape-grafen",
       "groupStandards": "Standaarden",
       "sourceStandard": "standaard",
-      "sourceStandardTitle": "Ingebouwde standaard-shapes meegeleverd met Open Triplestore"
+      "sourceStandardTitle": "Ingebouwde standaard-shapes meegeleverd met Open Triplestore",
+      "sourceManual": "handmatig",
+      "sourceDerived": "afgeleid",
+      "sourceImported": "geïmporteerd",
+      "sourceAi": "AI"
     },
     "vocabularyDetail": {
       "createDraftPrompt": "Maak een nieuw concept op basis van v{version}.\n\nVoer de nieuwe versietekst in:",
@@ -3254,6 +3258,10 @@
       "deny": "Annuleren",
       "redirecting": "Terug naar de app…"
     },
+    "cesiumView": {
+      "backToExplorer": "Terug naar verkenner",
+      "title": "3D Tiles-viewer"
+    },
     "files": {
       "title": "Bestanden",
       "detail": "Blader door, orden en deel de documenten, afbeeldingen, 3D-modellen en andere bestanden van elke dataset.",
@@ -3264,7 +3272,10 @@
       "chooseHint": "Elke dataset heeft een eigen bestandsbibliotheek voor documenten, afbeeldingen, 3D-modellen en meer.",
       "searchDatasets": "Datasets zoeken…",
       "noMatches": "Geen datasets gevonden",
-      "noDatasets": "Nog geen datasets beschikbaar"
+      "noDatasets": "Nog geen datasets beschikbaar",
+      "visibilityPublic": "openbaar",
+      "visibilityMembers": "leden",
+      "visibilityPrivate": "privé"
     },
     "sources": {
       "heading": "SQL-bronnen",
@@ -4692,7 +4703,62 @@
       "added": "{count} {count, plural, one {shape} other {shapes}} toegevoegd",
       "created": "\"{name}\" aangemaakt met {count} {count, plural, one {shape} other {shapes}}",
       "registered": "\"{name}\" geregistreerd",
-      "showMoreShapes": "Toon {count} meer (nog {remaining})"
+      "showMoreShapes": "Toon {count} meer (nog {remaining})",
+      "filterPlaceholder": "Filter grafen — en shapes binnen een geopende graaf…",
+      "kindFilterLabel": "Filteren op shape-type",
+      "kindBoth": "Beide",
+      "kindNode": "Node",
+      "kindProperty": "Property",
+      "kindBothTitle": "Toon zowel node-shapes als property-shapes",
+      "kindNodeTitle": "Toon alleen node-shapes (sh:NodeShape)",
+      "kindPropertyTitle": "Toon alleen property-shapes (sh:PropertyShape)",
+      "summaryGraphs": "{count, plural, one {# graaf} other {# grafen}}",
+      "summaryNodeShapes": "{count, plural, one {# node-shape} other {# node-shapes}}",
+      "summaryPropertyShapes": "{count, plural, one {# property-shape} other {# property-shapes}}",
+      "summaryAllShapes": "{count, plural, one {# shape} other {# shapes}} ({nodes} node · {properties} property)",
+      "nodeShapeNoun": "{count, plural, one {node-shape} other {node-shapes}}",
+      "propertyShapeNoun": "{count, plural, one {property-shape} other {property-shapes}}",
+      "groupBreakdownNode": "({nodes} node)",
+      "groupBreakdownBoth": "({nodes} node · {properties} prop)",
+      "selectedCount": "{count} geselecteerd",
+      "addToThisGraph": "Toevoegen aan deze shape-graaf",
+      "newFromSelection": "Nieuwe shape-graaf uit selectie",
+      "addToExistingOption": "Toevoegen aan bestaande…",
+      "loadingSources": "Shape-bronnen laden…",
+      "noShapesFound": "Nog geen SHACL-shapes gevonden in een graaf.",
+      "noGraphsMatch": "Geen grafen komen overeen met het filter.",
+      "showShapesTitle": "Shapes tonen",
+      "notInLibrary": "niet in Bibliotheek",
+      "register": "Registreren",
+      "registerTitle": "Deze graaf overnemen als shape-graaf",
+      "viewer": "Viewer",
+      "viewerTitle": "Deze shapes openen in de ingestelde graafviewer",
+      "loadingShapes": "shapes laden…",
+      "noShapesMatch": "Geen shapes in deze graaf komen overeen met het filter.",
+      "selectAll": "Alles selecteren ({count})",
+      "selectAllMatching": "Alle treffers selecteren ({count})",
+      "deselectAll": "Alles deselecteren ({count})",
+      "deselectAllMatching": "Alle treffers deselecteren ({count})"
+    },
+    "cesiumViewer": {
+      "ariaLabel": "3D Tiles-viewer",
+      "loading": "3D Tiles laden…",
+      "emptyTitle": "Nog geen 3D Tiles-geometrie",
+      "emptySub": "Deze dataset heeft geen streambare 3D Tiles-inhoud — probeer de kaartweergave voor de overige geometrie.",
+      "hint": "Klik op een gebouw om de linked data te bekijken",
+      "baseImagery": "Ondergrond",
+      "streetMap": "Kaart",
+      "satellite": "Satellietbeeld",
+      "openFullScreen": "Volledig scherm openen",
+      "resetView": "Weergave herstellen",
+      "zoomIn": "Inzoomen",
+      "zoomOut": "Uitzoomen",
+      "featureProperties": "Eigenschappen van het object",
+      "askSpark": "Vraag Spark om uitleg",
+      "noProperties": "Geen properties gevonden.",
+      "blankNodeTitle": "Blank node (niet op te vragen)",
+      "initFailed": "Kon de 3D-viewer niet initialiseren.",
+      "queryFailed": "Query mislukt."
     },
     "shapeBuilder": {
       "nodeKind": {

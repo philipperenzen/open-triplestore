@@ -304,6 +304,17 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Deprecated
 
 ### Fixed
+- **The shapes catalog, the 3D Tiles viewer and the modal's cancel button speak
+  Dutch.** Their texts never went through the language catalogues, so a Dutch
+  interface showed English there. The shapes catalog (filter, node/property
+  toggle, counts, selection bar, register and viewer buttons), the 3D Tiles
+  viewer and its page (hint, loading, empty and error texts, the property
+  panel, the map and camera controls) now read from both catalogues. The
+  counts use plural messages, so a single shape no longer reads "1 shapes".
+  `ConfirmModal` fell back to a hard-coded "Cancel" when a caller passed no
+  `cancelLabel`; it now falls back to the translated cancel text. The source
+  and visibility values of the shape library and the file libraries, shown
+  as raw English values, are translated as well.
 - **A requirement profile is read with its base in datasource dry-runs,
   datasource runs and repair too.** These three validated one shapes graph at
   a time, so a requirement profile used there was checked without its base,

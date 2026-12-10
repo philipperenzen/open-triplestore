@@ -16,6 +16,14 @@
 
   export let datasetId = null;
 
+  // The translate function is passed in so the template re-renders on a locale switch.
+  function visibilityLabel(value, tr) {
+    if (value === 'public') return tr('pages.files.visibilityPublic');
+    if (value === 'members') return tr('pages.files.visibilityMembers');
+    if (value === 'private') return tr('pages.files.visibilityPrivate');
+    return value;
+  }
+
   // ── Dataset chooser (no :id) ──────────────────────────────────────────────
   let datasets = [];
   let listLoading = true;
@@ -88,7 +96,7 @@
           <Link to={`/datasets/${dataset.id}`} class="files-dataset-link">{dataset.name}</Link>
           <span class="files-vis files-vis-{dataset.visibility}">
             {#if dataset.visibility === 'public'}<Globe size={11} />{:else if dataset.visibility === 'members'}<Users size={11} />{:else}<Lock size={11} />{/if}
-            {dataset.visibility}
+            {visibilityLabel(dataset.visibility, $t)}
           </span>
         </span>
       {/if}
@@ -145,7 +153,7 @@
               <span class="files-ds-name">{ds.name}</span>
               <span class="files-ds-sub">
                 <Database size={11} />
-                {ds.visibility}
+                {visibilityLabel(ds.visibility, $t)}
                 {#if ds.description} · {ds.description}{/if}
               </span>
             </span>
