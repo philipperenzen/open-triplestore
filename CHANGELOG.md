@@ -230,6 +230,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `docs/api-reference.md#editing-a-model-draft`.
 
 ### Changed
+- **Chat answers no longer load media from other sites by themselves.** An
+  image, video or audio element in an answer that points to another origin
+  is shown as a link, and a file card whose file is hosted on another origin
+  shows the host and a "Load preview" button; nothing is fetched until it is
+  clicked. Same-origin and `data:` images and same-origin file previews are
+  as they were, and so are the documentation pages. Answers also lose any
+  remaining external `src`, `srcset`, `poster` or `background` attribute,
+  and inline styles that contain CSS escapes or a fetching function.
 - **Write gates read a requirement profile with its base, so a profile can
   now refuse a write.** A profile validated by itself selects no node:
   bound to a dataset (which is what happens to a graph with role `shapes`) or
