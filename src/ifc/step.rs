@@ -99,7 +99,12 @@ pub fn parse(input: &str) -> Result<StepFile, String> {
     let schema = input
         .find("FILE_SCHEMA")
         .and_then(|at| {
-            let rest = &input[at..input.len().min(at + 200)];
+            // The window end is a byte count and may fall inside a character.
+            let mut stop = input.len().min(at + 200);
+            while !input.is_char_boundary(stop) {
+                stop -= 1;
+            }
+            let rest = &input[at..stop];
             let q1 = rest.find('\'')?;
             let q2 = rest[q1 + 1..].find('\'')?;
             Some(rest[q1 + 1..q1 + 1 + q2].to_string())
@@ -450,6 +455,34 @@ pub fn decode_ifc_guid(guid: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `FILE_SCHEMA(('IFC4'));` followed by `tail`, in a minimal STEP file.
+    fn with_header_tail(tail: &str) -> String {
+        format!("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4'));{tail}\nENDSEC;\nDATA;\nENDSEC;\n")
+    }
+
+    #[test]
+    fn schema_is_read_when_byte_200_after_file_schema_is_inside_a_character() {
+        // `FILE_SCHEMA(('IFC4'));` is 22 bytes; 177 pad bytes put `é` at
+        // offsets 199..201, so `at + 200` splits it.
+        let tail = format!("{}é", " ".repeat(177));
+        let file = with_header_tail(&tail);
+        let at = file.find("FILE_SCHEMA").unwrap();
+        assert!(!file.is_char_boundary(at + 200));
+        assert_eq!(parse(&file).unwrap().schema, "IFC4");
+    }
+
+    #[test]
+    fn schema_is_read_when_a_non_ascii_character_follows_the_closing_quote() {
+        let file = with_header_tail("/* Gebäude */");
+        assert_eq!(parse(&file).unwrap().schema, "IFC4");
+    }
+
+    #[test]
+    fn schema_is_read_when_the_header_is_shorter_than_the_window() {
+        let file = "ISO-10303-21;\nFILE_SCHEMA(('IFC4'));\nDATA;\n";
+        assert_eq!(parse(file).unwrap().schema, "IFC4");
+    }
 
     const SAMPLE: &str = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC2X3'));\nENDSEC;\nDATA;\n\
 #1= IFCORGANIZATION($,'Acme''s org',$,$,$);\n\
