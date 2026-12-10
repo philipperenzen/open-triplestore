@@ -1,5 +1,6 @@
 <script>
   import { stripBase } from './lib/basePath';
+  import { dialogFocus } from './lib/actions/dialogFocus.ts';
   import { Router, Route, Link, Fallback, navigate } from './lib/router/index.js';
   import { onMount, tick } from 'svelte';
   import { t, locale, isLoading } from 'svelte-i18n';
@@ -640,7 +641,7 @@
         <!-- svelte-ignore a11y-click-events-have-key-events -->
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <div class="search-modal-overlay" on:click={() => searchOpen = false}>
-          <div class="search-modal" on:click|stopPropagation role="dialog" aria-modal="true" aria-label={$t('system.search')} tabindex="-1">
+          <div class="search-modal" on:click|stopPropagation role="dialog" use:dialogFocus={{}} aria-modal="true" aria-label={$t('system.search')} tabindex="-1">
             <div class="search-modal-header">
               <span class="search-modal-title">{$t('system.search')}</span>
               <button class="search-modal-close" on:click={() => searchOpen = false} aria-label={$t('nav.closeSearch')}>

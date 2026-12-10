@@ -109,6 +109,9 @@ export const dialogFocus: Action<HTMLElement, DialogFocusOptions | undefined> = 
   // Keys pressed while focus sits outside the dialog (page behind it, <body>).
   function onDocumentKeydown(e: KeyboardEvent) {
     if (!isTop() || (e.target instanceof Node && node.contains(e.target))) return;
+    // Another modal that is not on the stack (e.g. the app search) owns these keys.
+    const other = e.target instanceof Element ? e.target.closest('[aria-modal="true"], [role="dialog"]') : null;
+    if (other && other !== node && !other.contains(node)) return;
     if (e.key === 'Tab') trapTab(e);
     else if (e.key === 'Escape' && !e.defaultPrevented && options.onClose) options.onClose();
   }

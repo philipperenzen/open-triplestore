@@ -195,3 +195,24 @@ describe('dialogFocus: opener is found when a child focuses itself first', () =>
     expect(document.activeElement).toBe(opener);
   });
 });
+
+describe('dialogFocus: overlays outside the stack', () => {
+  it('does not react to keys pressed inside an unconverted dialog', async () => {
+    const onClose = vi.fn();
+    const a = makeDialog('<button id="a1">1</button><button id="a2">2</button>', { onClose });
+    await tick();
+    const other = document.createElement('div');
+    other.setAttribute('role', 'dialog');
+    other.setAttribute('aria-modal', 'true');
+    other.innerHTML = '<input id="s">';
+    document.body.appendChild(other);
+    const input = other.querySelector('#s') as HTMLElement;
+    input.focus();
+
+    expect(press(input, 'Escape').defaultPrevented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(press(input, 'Tab').defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(input);
+    expect(a.el.contains(document.activeElement)).toBe(false);
+  });
+});
