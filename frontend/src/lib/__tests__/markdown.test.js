@@ -175,3 +175,38 @@ describe('renderMarkdown externalMedia: "link" (chat)', () => {
     expect(renderMarkdown('![x](https://evil.example/a.png)').html).toContain('<img');
   });
 });
+
+describe('renderMarkdown externalMedia: "link" sweeps remaining loading attributes', () => {
+  const chat = (md) => renderMarkdown(md, { breaks: true, externalMedia: 'link' }).html;
+  const dom = (html) => new DOMParser().parseFromString(html, 'text/html').body;
+  const external = (body) =>
+    [...body.querySelectorAll('*')].filter((el) =>
+      ['src', 'srcset', 'poster', 'background', 'lowsrc', 'dynsrc'].some((n) => /evil\.example/.test(el.getAttribute(n) || '')));
+
+  it('replaces an external <input type="image"> with a link', () => {
+    const body = dom(chat('<input type="image" src="https://evil.example/i.png" alt="Go">'));
+    expect(external(body)).toEqual([]);
+    expect(body.querySelector('input')).toBeNull();
+    const a = body.querySelector('a');
+    expect(a.getAttribute('href')).toBe('https://evil.example/i.png');
+    expect(a.textContent).toBe('Go');
+  });
+
+  it('removes an external background attribute from table cells', () => {
+    const body = dom(chat('<table background="https://evil.example/t.png"><tbody><tr><td background="https://evil.example/td.png">x</td></tr></tbody></table>'));
+    expect(external(body)).toEqual([]);
+    expect(body.querySelector('td').textContent).toBe('x');
+  });
+
+  it('leaves same-origin input images and cell backgrounds alone', () => {
+    const body = dom(chat('<input type="image" src="/a.png"><table><tbody><tr><td background="/bg.png">x</td></tr></tbody></table>'));
+    expect(body.querySelector('input').getAttribute('src')).toBe('/a.png');
+    expect(body.querySelector('td').getAttribute('background')).toBe('/bg.png');
+  });
+
+  it('keeps the documentation render of both unchanged', () => {
+    const html = renderMarkdown('<input type="image" src="https://evil.example/i.png"><table background="https://evil.example/t.png"><tbody><tr><td>x</td></tr></tbody></table>').html;
+    expect(html).toContain('src="https://evil.example/i.png"');
+    expect(html).toContain('background="https://evil.example/t.png"');
+  });
+});

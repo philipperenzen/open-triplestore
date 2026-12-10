@@ -145,7 +145,19 @@ function linkExternalMedia(doc) {
     if (isExternalUrl(el.getAttribute('poster'))) el.removeAttribute('poster');
     const url = isExternalUrl(src) ? src : !src && fallback ? fallback : '';
     if (url) el.replaceWith(mediaLink(doc, url, url));
-    else if (!src && !el.querySelector('source') && fallback) el.replaceWith(mediaLink(doc, fallback, fallback));
+  });
+
+  // Fail closed: whatever else can fetch (<input type="image">, legacy
+  // `background` on table cells, ...) loses any external loading attribute.
+  doc.querySelectorAll('input[type="image" i]').forEach((el) => {
+    const src = el.getAttribute('src');
+    if (isExternalUrl(src)) el.replaceWith(mediaLink(doc, src, el.getAttribute('alt') || src));
+  });
+  doc.querySelectorAll('*').forEach((el) => {
+    for (const name of ['src', 'poster', 'background', 'lowsrc', 'dynsrc']) {
+      if (isExternalUrl(el.getAttribute(name))) el.removeAttribute(name);
+    }
+    if (srcsetUrls(el.getAttribute('srcset')).some(isExternalUrl)) el.removeAttribute('srcset');
   });
 
   // Inline styles can fetch too (url(), image-set(), @import).
