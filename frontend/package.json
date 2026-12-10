@@ -62,7 +62,7 @@
     "dompurify": "^3.5.0",
     "leaflet": "^1.9.4",
     "lucide-svelte": "npm:@lucide/svelte@^1.57.0",
-    "maplibre-gl": "^6.20.0",
+    "maplibre-gl": "^6.21.0",
     "marked": "^18.4.0",
     "n3": "^2.13.12",
     "pbf": "^5.1.2",
