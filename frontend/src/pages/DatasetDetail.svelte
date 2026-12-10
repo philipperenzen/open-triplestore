@@ -53,7 +53,7 @@
   import ProfileCompleteness from '../components/profiles/ProfileCompleteness.svelte';
   import { toastSuccess } from '../lib/toast.ts';
   import { compactNumber } from '../lib/format.ts';
-  import { RESOURCE_ROLES, RESOURCE_ROLE_RANK } from '../lib/permissions.js';
+  import { RESOURCE_ROLES, RESOURCE_ROLE_RANK, buildPeopleRows } from '../lib/permissions.js';
   import { t as i18nT } from 'svelte-i18n';
   import { Link, navigate } from '../lib/router/index.js';
   import { isAuthenticated, user } from '../lib/stores.js';
@@ -266,65 +266,21 @@
     }
   }
 
-  function strongest(roles) {
-    return roles.filter(Boolean).sort((a, b) => ROLE_RANK[b] - ROLE_RANK[a])[0] || null;
-  }
-
-  // The role a member inherits from their org role when there is no explicit grant.
-  function membershipDefault(orgRole) {
-    if (!orgRole) return null;
-    if (dataset.visibility === 'private' && orgRole !== 'admin') return null;
-    if (orgRole === 'admin') return 'admin';
-    if (orgRole === 'member') return 'editor';
-    return 'viewer';
-  }
-
-  function groupHasMember(grp, userId) {
-    return (grp.members || []).some(m => (m.user_id || m.user?.id) === userId);
-  }
-
-  // Resolve a user's effective access, mirroring the backend: an explicit grant
-  // (direct or via a team) replaces the membership default; the strongest of all
-  // grants wins; an org admin keeps a manage floor.
-  function resolveUser(userId, orgRole) {
-    const direct = grantMap[`user:${userId}`] || null;
-    const viaTeams = orgGroups
-      .filter(grp => grantMap[`group:${grp.id}`] && groupHasMember(grp, userId))
-      .map(grp => ({ name: grp.name, role: grantMap[`group:${grp.id}`] }));
-    const grantRoles = [direct, ...viaTeams.map(t => t.role)].filter(Boolean);
-    const base = grantRoles.length ? strongest(grantRoles) : membershipDefault(orgRole);
-    const floor = orgRole === 'admin' ? 'admin' : null;
-    const effective = strongest([floor, base]);
-    return { direct, viaTeams, effective, default: membershipDefault(orgRole) };
+  // The access rule itself (explicit grants replace the membership default, the
+  // strongest grant wins, an org admin keeps a manage floor) lives in
+  // lib/permissions.ts. It is read through this function rather than named in the
+  // `$:` below, so the rows still recompute on exactly the variables they did
+  // before: a change to `orgGroups` alone does not rebuild them.
+  function peopleRowsFor(members, grantList, ds, users, me) {
+    return buildPeopleRows({
+      dataset: ds, orgMembers: members, grants: grantList, allUsers: users, currentUser: me,
+      visibility: dataset?.visibility, grantMap, orgGroups,
+    });
   }
 
   // Rows for the People list: every org member, plus any individually-granted
   // user who isn't an org member (e.g. a guest on a user-owned dataset).
-  $: peopleRows = (() => {
-    const rows = orgMembers.map(m => {
-      const userId = m.user_id || m.user?.id;
-      return { userId, username: m.username || m.user?.username || userId, avatar_key: m.avatar_key, orgRole: m.role, isOwner: false, ...resolveUser(userId, m.role) };
-    });
-    const known = new Set(rows.map(r => r.userId));
-    // The owner of a user-owned dataset has full control but is neither an org
-    // member nor an explicit grantee, so they would otherwise be missing from
-    // this list. Add them explicitly as a non-editable owner row.
-    if (dataset?.owner_type === 'user' && dataset.owner_id && !known.has(dataset.owner_id)) {
-      const ownerId = dataset.owner_id;
-      const u = allUsers.find(x => x.id === ownerId);
-      const ownerName = u?.username || ($user?.id === ownerId ? $user.username : ownerId);
-      rows.unshift({
-        userId: ownerId, username: ownerName, avatar_key: u?.avatar_key ?? ($user?.id === ownerId ? $user.avatar_key : undefined),
-        orgRole: null, isOwner: true, direct: null, viaTeams: [], effective: 'admin', default: null,
-      });
-      known.add(ownerId);
-    }
-    for (const g of grants.filter(x => x.principal_type === 'user' && !known.has(x.principal_id))) {
-      const u = allUsers.find(x => x.id === g.principal_id);
-      rows.push({ userId: g.principal_id, username: u?.username || g.principal_id, avatar_key: u?.avatar_key, orgRole: null, isOwner: false, ...resolveUser(g.principal_id, null) });
-    }
-    return rows;
-  })();
+  $: peopleRows = peopleRowsFor(orgMembers, grants, dataset, allUsers, $user);
 
   $: addCandidates = allUsers.filter(u => !peopleRows.some(r => r.userId === u.id));
 
