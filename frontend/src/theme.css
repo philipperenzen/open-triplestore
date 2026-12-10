@@ -111,7 +111,9 @@ button, input, select, textarea { font: inherit; }
   padding: 0.6rem 1rem;
   border: 1px solid transparent;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--brand-300), var(--brand-600));
+  /* brand-600 -> brand-700 keeps white text at 4.9:1 or better across the
+     whole gradient in light mode. */
+  background: linear-gradient(135deg, var(--brand-600), var(--brand-700));
   color: white;
   cursor: pointer;
   font-size: 0.9rem;
@@ -123,6 +125,11 @@ button, input, select, textarea { font: inherit; }
 .btn:hover { transform: translateY(-1px); box-shadow: 0 10px 20px rgba(47, 122, 140, 0.28), inset 0 1px 0 rgba(255,255,255,0.2); }
 .btn:active { transform: translateY(0); filter: brightness(0.96); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; filter: grayscale(0.2); }
+/* In dark mode the brand ramp is brightened, so the primary button takes dark
+   text (8:1 or better). `:where()` keeps this at the specificity of `.btn`, so
+   variants that set their own colour (.btn-ghost, .btn-danger, component
+   buttons) still win. */
+:where(:root[data-theme="dark"], .dark) .btn { color: #0b1220; }
 
 .btn-sm { min-height: 2rem; padding: 0.35rem 0.75rem; font-size: 0.8rem; border-radius: 9px; }
 .btn-lg { min-height: 3rem; padding: 0.85rem 1.35rem; font-size: 1rem; border-radius: 14px; }
@@ -135,7 +142,7 @@ button, input, select, textarea { font: inherit; }
 }
 .btn-ghost:hover { background: white; border-color: var(--brand-300); color: var(--brand-700); box-shadow: var(--shadow-xs); }
 
-.btn-danger { background: linear-gradient(135deg, #f87171, #dc2626); box-shadow: 0 6px 14px rgba(220, 38, 38, 0.25); }
+.btn-danger { background: linear-gradient(135deg, #f87171, #dc2626); color: white; box-shadow: 0 6px 14px rgba(220, 38, 38, 0.25); }
 .btn-danger:hover { box-shadow: 0 10px 20px rgba(220, 38, 38, 0.3); }
 
 /* ---- Forms ---- */
