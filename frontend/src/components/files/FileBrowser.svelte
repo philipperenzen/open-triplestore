@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   // The file manager: folder tree + breadcrumbs, grid/list views, multi-select,
   // drag-drop uploads (including dropped directories), move/rename/delete for
   // files and folders, visibility toggles, previews and linked-data copy

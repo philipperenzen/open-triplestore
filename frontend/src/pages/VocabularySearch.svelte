@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { withBase } from '../lib/basePath';
   import { onMount } from 'svelte';
   import { t, locale } from 'svelte-i18n';

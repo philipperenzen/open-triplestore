@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   // Dataset geo data explorer. The map is the canvas: zoomed out every located
   // element is a dot; zooming in, elements with a 3D model become to-scale
   // model markers. Clicking a feature (or a list row) opens the element modal —

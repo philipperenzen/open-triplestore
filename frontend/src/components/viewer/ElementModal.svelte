@@ -7,6 +7,7 @@
 </script>
 
 <script>
+  // @ts-nocheck
   // Element inspector window for the dataset explorer. Draggable by its header,
   // minimisable to the dock, expandable to fullscreen, and — since links inside
   // a window open as TABS rather than as new windows — a tab group of subjects.

@@ -438,8 +438,9 @@ frontend:
     - npm ci
   script:
     - npm run lint
-    # `tsc --noEmit` (see ci.yml): eslint's no-undef is off for .ts, so without
-    # it a typo'd identifier reaches the build as a runtime `undefined`.
+    # `tsc --noEmit`, then `svelte-check` for the `.svelte` files (see ci.yml):
+    # eslint's no-undef is off for .ts, so without it a typo'd identifier
+    # reaches the build as a runtime `undefined`.
     - npm run typecheck
     - npm run test
     - npm run build

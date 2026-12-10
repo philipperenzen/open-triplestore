@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   // Shared result renderer for the chat's runnable blocks (SPARQL + API runs).
   // Takes a result normalized by chatRich.normalizeSparqlResult():
   //   bindings → the app-wide DataTable (RdfTerm cells, IRI navigation)

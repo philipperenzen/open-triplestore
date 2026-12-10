@@ -506,10 +506,12 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      # `tsc --noEmit` over src/. Until this step existed no compiler ever ran:
+      # `tsc --noEmit` over src/, then `svelte-check` for the `.svelte` files,
+      # which `tsc` does not read. Until this step existed no compiler ever ran:
       # eslint's `no-undef` is disabled for .ts on the grounds that "TypeScript
       # already checks", so a typo'd identifier reached production as a runtime
-      # `undefined`. The backlog was cleared when the gate was added.
+      # `undefined`. The backlog was cleared when the gate was added, except in
+      # the components whose script starts with `// @ts-nocheck`.
       - name: Typecheck
         run: npm run typecheck
 

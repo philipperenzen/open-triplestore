@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   // Explorable 3D map for the dataset viewer (MapLibre GL). Located elements
   // render as vector features (dots / lines / polygons); elements with a 3D
   // model additionally get the *actual model* standing on the map — loaded with

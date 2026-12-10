@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
   import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, hoverTooltip } from '@codemirror/view';
   import { EditorState, Compartment } from '@codemirror/state';

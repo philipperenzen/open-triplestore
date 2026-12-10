@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   // A runnable API call in a chat answer (`GET /api/...`). For API-service run
   // URLs it behaves like the API services page: loads the service definition
   // (name + parameters), offers editable parameters, runs through the same

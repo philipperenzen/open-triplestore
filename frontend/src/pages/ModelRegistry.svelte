@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { tHtml } from '../lib/i18n/html';
   import { toastError } from '../lib/toast';
   import { onMount } from 'svelte';

@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   // CesiumJS 3D-Tiles viewer for a dataset. Loads the dataset's tileset
   // (/api/datasets/:id/3dtiles/tileset.json), and on click resolves the picked
   // feature's stable per-feature IRI (the EXT_structural_metadata `iri`

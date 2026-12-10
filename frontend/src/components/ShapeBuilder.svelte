@@ -1,4 +1,5 @@
 <script>
+  // @ts-nocheck
   import { tHtml } from '../lib/i18n/html';
   // No-code SHACL builder. Renders the parsed shapes model as editable cards
   // with model-driven pickers (target/path datalists fed by the dataset's real

@@ -20,7 +20,7 @@
     "e2e:ui": "playwright test --ui",
     "e2e:subpath": "playwright test -c playwright.subpath.config.ts",
     "e2e:install": "playwright install chromium",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && svelte-check --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -37,6 +37,7 @@
     "globals": "^17.14.0",
     "jsdom": "^31.0.1",
     "svelte": "^5.59.2",
+    "svelte-check": "^4.7.8",
     "typescript": "^6.0.3",
     "vite": "^8.3.8",
     "vitest": "^5.1.2"

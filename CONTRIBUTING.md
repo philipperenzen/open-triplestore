@@ -130,6 +130,12 @@ npm run build
 npm run e2e      # Playwright end-to-end (boots backend + frontend)
 ```
 
+`npm run typecheck` runs `tsc` and then `svelte-check`, which also reads the
+`.svelte` components. A component whose script starts with `// @ts-nocheck` is
+older than that check and is skipped by it. To bring one under the check,
+remove the line and fix what `npm run typecheck` then reports. A new component
+does not get the line.
+
 ### Optional graph-viewer integration
 
 The "Open in graph viewer" deep-links are **off by default**. Set
