@@ -152,7 +152,9 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea {
   padding: 0.65rem 0.85rem;
   color: var(--ink-900);
   background: white;
-  border: 1px solid var(--line-strong);
+  /* ink-500 keeps the field's edge at 3.9:1 or better against white, cards and
+     the canvas (WCAG 1.4.11). Dark mode sets its own border colour below. */
+  border: 1px solid var(--ink-500);
   border-radius: 10px;
   transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
 }
