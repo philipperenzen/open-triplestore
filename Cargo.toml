@@ -180,7 +180,7 @@ tower-http = { version = "0.7", features = ["cors", "trace", "fs", "set-header",
 tower_governor = { version = "0.8", default-features = false, features = ["axum"] }
 
 # GeoSPARQL spatial operations
-geo = "0.33"
+geo = "0.34"
 # v3_11_0: `transform_xy` (geof:transform keeps Z and fails cleanly). GEOS >= 3.11.
 geos = { version = "11.0", features = ["v3_11_0"] }
 wkt = { version = "0.15", features = ["geo-types"] }
