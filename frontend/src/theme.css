@@ -221,7 +221,10 @@ tr:hover td { background: rgba(126, 214, 208, 0.06); }
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
-.muted { color: var(--ink-400); }
+/* Secondary text: ink-600 clears 4.5:1 on white, cards and the whole canvas
+   gradient in light mode, and is #94a3b8 in dark mode. ink-400 is for icons
+   and borders only. */
+.muted { color: var(--ink-600); }
 .mono { font-family: var(--font-mono); }
 .h-sep { height: 1px; background: var(--line-soft); border: none; margin: 0.75rem 0; }
 
