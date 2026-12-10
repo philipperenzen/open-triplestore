@@ -1465,7 +1465,7 @@
         <label class="file-pick-btn btn btn-sm" class:btn-loading={uploadingRdf}>
           <Upload size={13} />
           {uploadRdfFile ? uploadRdfFile.name : $i18nT('pages.datasetDetail.chooseRdfFile')}
-          <input type="file" accept=".ttl,.n3,.nt,.nq,.trig,.jsonld,.rdf,.owl,.xml" style="display:none"
+          <input type="file" accept=".ttl,.n3,.nt,.nq,.trig,.jsonld,.rdf,.owl,.xml" class="sr-only"
             on:change={(e) => { uploadRdfFile = e.currentTarget.files?.[0] || null; if (!uploadRdfGraph && graphs.length) uploadRdfGraph = graphIri(graphs[0]); }} />
         </label>
         {#if graphs.length > 0}
@@ -2403,6 +2403,10 @@
     flex-direction: column;
     gap: 1.5rem;
   }
+
+  /* The file input is visually hidden but focusable; show focus on its label. */
+  .file-pick-btn { position: relative; }
+  .file-pick-btn:has(input:focus-visible) { outline: 2px solid var(--brand-500); outline-offset: 2px; }
 
   .graphs-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
   .graphs-head h3 { margin: 0; }

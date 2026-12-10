@@ -733,9 +733,9 @@
         <button class="btn btn-sm btn-ghost" on:click={() => { newFolderOpen = true; newFolderName = ''; }}>
           <FolderPlus size={13} /> {$t('components.fileBrowser.newFolder')}
         </button>
-        <label class="btn btn-sm">
+        <label class="btn btn-sm fb-file-pick">
           <Upload size={13} /> {$t('components.fileBrowser.upload')}
-          <input type="file" multiple style="display:none" on:change={onPickFiles} />
+          <input type="file" multiple class="sr-only" on:change={onPickFiles} />
         </label>
       {/if}
     </div>
@@ -829,9 +829,9 @@
             {canWrite ? $t('components.fileBrowser.emptyHintWrite') : $t('components.fileBrowser.emptyHintRead')}
           </p>
           {#if canWrite && mode === 'manage'}
-            <label class="btn btn-sm">
+            <label class="btn btn-sm fb-file-pick">
               <Upload size={13} /> {$t('components.fileBrowser.uploadFirst')}
-              <input type="file" multiple style="display:none" on:change={onPickFiles} />
+              <input type="file" multiple class="sr-only" on:change={onPickFiles} />
             </label>
           {/if}
         </div>
@@ -1250,6 +1250,10 @@
     outline: none;
   }
   .fb-compact { border: none; background: transparent; }
+
+  /* The file input is visually hidden but focusable; show focus on its label. */
+  .fb-file-pick { position: relative; }
+  .fb-file-pick:has(input:focus-visible) { outline: 2px solid var(--brand-500, #3a95a6); outline-offset: 2px; }
 
   /* ── Toolbar ── */
   .fb-toolbar {
