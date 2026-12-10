@@ -213,7 +213,7 @@ cargo build --release
 ```
 
 > [!IMPORTANT]
-> A **native Windows** build has to provide GEOS (and, for `--features full`,
+> A **native Windows** build has to provide GEOS (and, for `--features saml`,
 > libxmlsec1) to the MSVC toolchain, which is fiddly. Prefer **Docker** (above) or
 > build inside **WSL2** using the Linux instructions. Full step-by-step setup —
 > including an experimental native MSVC build via vcpkg — is in the
@@ -239,7 +239,7 @@ Every setting is an `OTS_…` environment variable, validated at startup; see
 
 ```bash
 curl http://localhost:7878/health
-# {"status":"ok","version":"0.8.1"}
+# {"status":"ok","version":"0.8.1","capabilities":[...],"services":{"triplestore":{...},"database":{...},"object_storage":{...},"backup":{...}}}
 ```
 
 > On **Windows PowerShell**, run `curl.exe http://localhost:7878/health` — the bare
@@ -257,7 +257,7 @@ Open Triplestore has no pre-seeded credentials. **The first account registered a
 1. Navigate to `http://localhost:7878/` and click **Register**
 2. Fill in username, email, and password (min 8 characters)
 3. Submit — this account is instantly granted `super_admin` role
-4. All subsequent registrations default to `user` role
+4. All subsequent registrations default to `user` role — unless public registration is closed (`OTS_REGISTRATION_ENABLED=false`, the default under `OTS_ENV=production`), in which case only the first account can register
 
 Alternatively, if you need to promote an existing user (e.g. after a restore):
 
@@ -275,6 +275,7 @@ Alternatively, if you need to promote an existing user (e.g. after a restore):
 | `super_admin` | Full access — can manage all users including other admins, set any role |
 | `admin` | Can manage users with `user` role; cannot touch `super_admin` accounts |
 | `user` | Can access their own datasets and public resources |
+| `guest` | Self-registered while guest registration is on; read-only unless `OTS_GUEST_CAPABILITIES` grants more (see [docs/auth.md](docs/auth.md)) |
 
 ### Tokens
 
@@ -881,7 +882,7 @@ open-triplestore
 │   └── sparql/         Service description generator
 ├── frontend/
 │   ├── src/
-│   │   ├── lib/        api.js, rdf-utils.js, sparql-mode.js, turtle-mode.js, stores.js
+│   │   ├── lib/        api.ts, rdf-utils.ts, sparql-mode.ts, turtle-mode.ts, stores.ts
 │   │   ├── components/ SparqlEditorCM, GraphCanvas, RdfTerm
 │   │   └── pages/      One .svelte file per route
 │   └── dist/           Production build (served by the Rust binary)
